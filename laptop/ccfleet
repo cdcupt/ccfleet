@@ -1651,11 +1651,9 @@ def cmd_gemini(args: argparse.Namespace) -> int:
     editor = getattr(args, "editor", False)
     access_command = (getattr(args, "full_access", False)
                       or getattr(args, "revoke_full_access", False))
-    # An interactive `ccfleet gemini` now runs the native terminal: the model session lives on
-    # the paired slot, and this Mac keeps the project, the shell and every permission decision.
-    # `--editor` restores the previous default, where this Mac runs the model and the slot only
-    # supplies the workspace tools. A local `--test` runner belongs to that editor session, and
-    # T3 Code's `--acp` path is unchanged.
+    # Interactive sessions default to the native terminal. --editor, --acp and a local
+    # --test runner use the slot's Antigravity editor session over SSH. Workspace
+    # tools operate on the local project on this Mac.
     native = native or not (acp or editor or args.preview or native_check or runner)
     review = getattr(args, "review", False)
     if review and (not native or access_command):
@@ -4515,7 +4513,8 @@ def parser() -> argparse.ArgumentParser:
     gemini_mode.add_argument("--native", action="store_true",
                              help="run stock agy with full local tool access (default)")
     gemini_mode.add_argument("--editor", action="store_true",
-                             help="keep the model on this Mac and use the slot's workspace tools")
+                             help="run workspace tools on this Mac with the Gemini session "
+                                  "on the paired slot")
     gemini_mode.add_argument("--preview", action="store_true",
                              help="verify a synthetic edit without model billing")
     gemini_mode.add_argument("--full-access", action="store_true",
