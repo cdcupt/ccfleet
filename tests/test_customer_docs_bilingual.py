@@ -47,7 +47,8 @@ class LanguageCopy(HTMLParser):
 @pytest.mark.parametrize(
     "page,english,chinese",
     [
-        (customer_docs.overview, "Your computer. Your provider account.", "在你的电脑工作，使用你自己的账号"),
+        (customer_docs.overview, "Local Claude Code, your own account on your slot",
+         "Claude Code 在本地运行，账号留在你的槽位"),
         (customer_docs.guide, "Getting started", "开始使用"),
         (customer_docs.how_it_works, "How it works", "CC Fleet 如何工作"),
         (customer_docs.terms, "The service", "服务内容"),

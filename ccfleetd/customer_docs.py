@@ -40,26 +40,21 @@ align-items:center;padding:28px 0 24px}
 .eyebrow{display:inline-flex;align-items:center;font-size:12px;font-weight:650;
 letter-spacing:.06em;text-transform:uppercase;color:var(--acc);background:var(--acc-soft);
 border:1px solid var(--acc-line);border-radius:var(--radius-pill);padding:4px 12px;margin:0 0 18px}
-/* Above the title: the eyebrow, and whether the service is up (statuspage.pill),
-   side by side while they fit. */
-.hero-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 20px}
-.hero-top .eyebrow{margin:0}
+.hero-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 18px}
+.hero-top .eyebrow{margin:0;padding:0;border:0;background:transparent;color:var(--muted)}
 .st-pill{font-size:12.5px;padding:4px 12px 4px 10px;text-decoration:none;white-space:nowrap;
 transition:border-color .2s var(--ease),transform .2s var(--ease)}
 .st-pill:hover{border-color:currentColor;transform:translateY(-1px)}
 .hero h1{font-family:var(--serif);font-size:clamp(38px,5vw,60px);line-height:1.06;
-letter-spacing:-.028em;font-weight:500;color:var(--ink)}
+letter-spacing:-.028em;font-weight:500;color:var(--ink);text-wrap:balance}
 .hero .lead{font-size:18px;margin:22px 0 30px;max-width:52ch}
 .cta-row{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 16px}
-.hero-demo{margin:0;position:relative;padding:18px;border-radius:20px;
-background:var(--inset);border:1px solid var(--rule);
+.hero-demo{min-width:0;margin:0;
 animation:cf-rise .6s var(--ease) .09s both}
 .demo-card{background:var(--panel);border:1px solid var(--rule);border-radius:14px;
-overflow:hidden;box-shadow:var(--shadow);
-transition:transform .32s var(--ease),box-shadow .32s var(--ease)}
-.demo-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-lg)}
+overflow:hidden;box-shadow:var(--shadow)}
 .demo-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
-padding:16px 20px;background:var(--surface-subtle);border-bottom:1px solid var(--rule-soft)}
+padding:14px 20px;background:var(--cta);color:var(--on-cta)}
 .demo-head b{font-family:var(--mono);font-size:16.5px;letter-spacing:-.01em}
 .demo-body{padding:8px 20px 20px}
 .demo-meta{font-size:13px;color:var(--muted);margin:10px 0 4px}
@@ -67,8 +62,14 @@ padding:16px 20px;background:var(--surface-subtle);border-bottom:1px solid var(-
 .demo-body .rc{margin:4px 0 16px;font-size:14px}
 .demo-usage{padding:16px;border-radius:var(--radius-md);background:var(--inset);
 border:1px solid var(--rule);box-shadow:inset 0 2px 0 var(--acc-brand)}
-.hero-demo figcaption{font-size:12.5px;color:var(--muted);margin:14px 6px 2px;text-align:center;
+.hero-demo figcaption{font-size:12.5px;color:var(--muted);margin:12px 4px 0;
 line-height:1.55}
+.home-trial{display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+align-items:center;gap:12px 24px;margin:20px 0 0;padding:18px 22px;border:1px solid var(--rule);
+border-radius:var(--radius-md);background:var(--surface-subtle)}
+.home-trial h2{margin:0;font:500 22px/1.25 var(--serif)}
+.home-trial p{margin:0;max-width:68ch;color:var(--muted);font-size:14px;line-height:1.55}
+.home-trial .btn{min-height:44px}
 .band{margin:72px 0 0;padding-top:40px;border-top:1px solid var(--rule);
 animation:cf-rise .52s var(--ease) .14s both}
 .band>h2{font-family:var(--serif);font-size:clamp(26px,3vw,34px);font-weight:500;
@@ -212,6 +213,9 @@ align-items:start}
 @media (max-width:980px){.hero{grid-template-columns:minmax(0,1fr);gap:32px}
 .how{grid-template-columns:minmax(0,1fr)}.how .diagram{position:static}}
 @media (max-width:640px){.features,.two,.next{grid-template-columns:minmax(0,1fr)}
+.hero{padding:8px 0 16px;gap:24px}.hero-top{margin-bottom:12px}
+.hero .lead{margin:16px 0 20px}
+.home-trial{grid-template-columns:minmax(0,1fr);justify-items:start;padding:18px;gap:8px}
 .technical-overview{grid-template-columns:minmax(0,1fr);gap:16px;padding:20px}
 .doc-disclosure>summary{padding:16px 18px;font-size:14.5px}
 .doc-disclosure>.disclosure-body,.doc-disclosure>.routing-guide{padding:4px 18px 20px}
@@ -683,12 +687,14 @@ def overview(
                      'Alpha 定价在已记录的美元月度资源成本上，收取 10% 服务费，'
                      '每槽位最低 $2。Claude 或 Devin 订阅及额外用量另计。'
                      '按所示价格选择主机，直接支付给运营者；本站不会自动扣款或自动续费。')
+    trial_entry = trial_privacy = ""
+    if getattr(cfg, "devin_trial_enabled", False) and not getattr(cfg, "broker_only", False):
+        from . import trial_routes
+
+        trial_entry = trial_routes.entry(cfg, compact=True)
+        trial_privacy = trial_routes.privacy()
     body = (
         '<section class="hero"><div class="hero-copy"><div class="hero-top">'
-        + bi(
-            '<p class="eyebrow">Your computer. Your provider account.</p>',
-            '<p class="eyebrow">在你的电脑工作，使用你自己的账号</p>',
-        )
         + bi('<p class="eyebrow">Alpha — Early Access</p>',
              '<p class="eyebrow">Alpha — 早期体验</p>')
         + statuspage.pill(health)
@@ -711,7 +717,7 @@ def overview(
         + way_in
         + "</div>"
         + _demo()
-        + '</section><section class="band">'
+        + '</section>' + trial_entry + '<section class="band">'
         + bi("<h2>What you get</h2>", "<h2>你会获得什么</h2>")
         + bi(
             '<p class="band-lead">One familiar coding tool, with your provider choice saved '
@@ -875,11 +881,7 @@ def overview(
         )
         + "</span></a></div></section>"
     )
-    body += _subscription_rental_details(cfg)
-    if getattr(cfg, "devin_trial_enabled", False) and not getattr(cfg, "broker_only", False):
-        from . import trial_routes
-
-        body = trial_routes.entry(cfg) + body + trial_routes.privacy()
+    body += _subscription_rental_details(cfg) + trial_privacy
     return _page("/", "about", body, width="", viewer=viewer, canonical="/")
 
 

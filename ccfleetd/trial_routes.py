@@ -160,26 +160,25 @@ border-radius:14px}
 """
 
 
-def entry(cfg):
+def entry(cfg, *, compact=False):
     if not cfg.devin_trial_enabled or cfg.broker_only:
         return ""
+    action = label("Try Devin", "试用 Devin", inline=True)
+    if compact:
+        section_class, button_class = "home-trial", "btn"
+        title = label("Daily Devin trial", "每日 Devin 试用", inline=True)
+    else:
+        section_class, button_class = "card", "btn primary"
+        title = action
     return (
-        '<section class="card"><h2>'
-        + label("Try Devin", "试用 Devin", inline=True)
-        + (
-            "</h2><p>"
-            + label(
-                "Use local Claude Code with the limited Fleet-managed daily trial. "
-                "No slot purchase or Devin sign-in is needed.",
-                "在本地 Claude Code 中使用 Fleet 管理的限额每日试用，无需购买槽位或登录 Devin。",
-                inline=True,
-            )
-            + '</p><a class="btn primary" href="'
-            + PAGE
-            + '">'
-            + label("Try Devin", "试用 Devin", inline=True)
-            + "</a></section>"
+        f'<section class="{section_class}"><h2>{title}</h2><p>'
+        + label(
+            "Use local Claude Code with the limited Fleet-managed daily trial. "
+            "No slot purchase or Devin sign-in is needed.",
+            "在本地 Claude Code 中使用 Fleet 管理的限额每日试用，无需购买槽位或登录 Devin。",
+            inline=True,
         )
+        + f'</p><a class="{button_class}" href="{PAGE}">{action}</a></section>'
     )
 
 
