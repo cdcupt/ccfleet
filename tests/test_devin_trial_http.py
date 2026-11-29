@@ -556,6 +556,7 @@ def test_busy_is_presend_retry_after_with_no_automatic_replay(http):
 def test_enabled_trial_explanation_on_homepage_and_disabled_absence(http):
     status, _, raw = call(http.server, "GET", "/en/")
     assert status == 200 and b'href="/account/devin-trial"' in raw
+    assert raw.index(b"<h1>") < raw.index(b'<section class="home-trial">') < raw.index(b"What you get")
     assert b"Fleet-managed provider" in raw
     from ccfleetd import trial_routes
 
