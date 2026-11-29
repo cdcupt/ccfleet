@@ -138,6 +138,7 @@ def test_interactive_gemini_chooses_its_mode(flags, expected, tmp_path, monkeypa
     monkeypatch.setitem(scope, "ssh_transport_command",
                         lambda d, *, tty, fleet_only: ["paired-transport"])
     def prepare(name, *, slot_command):
+        assert expected == "ccfleet-gemini-native-v1", "editor mode needs no local agy"
         assert name == "agy" and slot_command == ["paired-transport", "ccfleet-gemini-release-v1"]
         return "/trusted/agy"
     monkeypatch.setitem(scope, "prepare_agent", prepare)

@@ -88,12 +88,14 @@ def test_preview_and_acp_are_exclusive(tmp_path, monkeypatch, capsys):
     assert capsys.readouterr().out == ""
 
 
-def test_help_explains_t3_local_provider_and_supervised_approvals(capsys):
+def test_help_explains_editor_session_location_and_t3_setup(capsys):
     cli = runpy.run_path(str(ROOT / "laptop/ccfleet"))
     with pytest.raises(SystemExit) as exc:
         cli["main"](["gemini", "--help"])
     assert exc.value.code == 0
     help_text = " ".join(capsys.readouterr().out.split())
+    assert "--editor run workspace tools on this Mac" in help_text
+    assert "Gemini session on the paired slot" in help_text
     for word in ("--acp", "local environment", "Local ACP command",
                  "gemini and --acp as separate arguments", "Supervised"):
         assert word in help_text
