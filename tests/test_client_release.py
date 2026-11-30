@@ -497,3 +497,21 @@ def test_build_tool_reads_committed_sources_not_uncommitted_worktree(signer, tmp
                                     signer.public)
     assert next(entry for entry in built["files"] if entry["path"] == "laptop/ccfleet")["sha256"] == \
         hashlib.sha256(contents["laptop/ccfleet"]).hexdigest()
+
+
+def test_stable_pointer_matches_its_manifest_revision():
+    """The installed client refuses a manifest whose revision differs from the channel's."""
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    stable = json.loads((root / "laptop/releases/stable.json").read_text())
+    manifest = json.loads(
+        (root / ("laptop/releases/" + stable["version"] + ".json")).read_text()
+    )
+    assert manifest["version"] == stable["version"]
+    assert manifest["revision"] == stable["revision"], (
+        "the pointer's revision is the manifest's source revision, not the commit "
+        "that carries the manifest file"
+    )
+    assert stable["manifest_url"].endswith(f"/laptop/releases/{stable['version']}.json")
+    assert stable["signature_url"] == stable["manifest_url"] + ".sig"
