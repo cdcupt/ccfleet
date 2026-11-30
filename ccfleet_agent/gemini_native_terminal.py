@@ -35,6 +35,7 @@ import os
 import queue
 import re
 import secrets
+import select
 import shlex
 import shutil
 import signal
@@ -85,6 +86,9 @@ SWITCH_WAIT = 600.0
 # The slot allows three seconds for a worker to exit after its transport closes,
 # so a replacement connection may be refused for that long.
 RECONNECT_WAIT = 3.5
+# A paired slot answers with its ready frame at once; a silent relay must not be
+# able to block a connection forever.
+HANDSHAKE_WAIT = 10.0
 
 
 def require(condition: Any, message: str) -> None:
@@ -869,6 +873,19 @@ def desktop_environment(profile: Path, scratch: Path, url: str, key: str) -> dic
     return env
 
 
+def handshake(stream: Any, stopped: Any = None, timeout: float = HANDSHAKE_WAIT) -> dict:
+    """Read the slot's ready frame without waiting forever for a silent relay."""
+    deadline = time.monotonic() + timeout
+    while True:
+        if stopped is not None and stopped():
+            raise ValueError("the desktop session is closed")
+        remaining = deadline - time.monotonic()
+        require(remaining > 0, "the paired slot did not answer")
+        ready, _, _ = select.select([stream], [], [], min(1.0, remaining))
+        if ready:
+            return receive(stream)
+
+
 def terminate(proc: Any) -> None:
     """Stop a grouped child and reap it."""
     if proc.poll() is None:
@@ -932,7 +949,7 @@ class Desktop:
             start_new_session=True,
         )
         try:
-            ready = receive(relay.stdout)
+            ready = handshake(relay.stdout, lambda: self.stopped)
             require(
                 ready.get("ready") == "ccfleet-native-v1",
                 "the paired slot does not offer the native terminal",

@@ -3,6 +3,7 @@ import hashlib
 import http.client
 import io
 import json
+import os
 import runpy
 import threading
 import time
@@ -942,3 +943,33 @@ def test_desktop_retries_a_transient_refusal(monkeypatch, tmp_path):
     assert isinstance(desktop._reconnect(), FakeSession)
     assert len(attempts) == 2
     desktop.close()
+
+
+def test_handshake_reads_a_ready_frame():
+    read_end, write_end = os.pipe()
+    with os.fdopen(write_end, "wb", buffering=0) as writer:
+        terminal.frame(writer, {"ready": "ccfleet-native-v1"})
+    with os.fdopen(read_end, "rb") as stream:
+        assert terminal.handshake(stream) == {"ready": "ccfleet-native-v1"}
+
+
+def test_handshake_gives_up_on_a_silent_relay():
+    read_end, write_end = os.pipe()
+    try:
+        with os.fdopen(read_end, "rb") as stream:
+            started = time.monotonic()
+            with pytest.raises(ValueError):
+                terminal.handshake(stream, timeout=0.3)
+            assert time.monotonic() - started < 5
+    finally:
+        os.close(write_end)
+
+
+def test_handshake_stops_when_the_desktop_closes():
+    read_end, write_end = os.pipe()
+    try:
+        with os.fdopen(read_end, "rb") as stream:
+            with pytest.raises(ValueError):
+                terminal.handshake(stream, lambda: True, timeout=5)
+    finally:
+        os.close(write_end)
