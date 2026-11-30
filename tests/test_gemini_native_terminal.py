@@ -1015,3 +1015,41 @@ def test_desktop_close_is_not_blocked_by_a_connection(monkeypatch, tmp_path):
     worker.join(5)
     assert not worker.is_alive()
     assert outcome == ["RuntimeError"]
+
+
+def test_desktop_opens_one_connection_for_overlapping_requests(monkeypatch, tmp_path):
+    """Two requests at once must not both dial the slot: it admits one session."""
+    made = []
+    entered = threading.Event()
+    release = threading.Event()
+
+    def connect(self):
+        entered.set()
+        release.wait(5)
+        made.append(FakeSession())
+        return made[-1]
+
+    monkeypatch.setattr(terminal.Desktop, "_connect", connect)
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "v1beta/models/gemini:streamGenerateContent"
+    results = []
+
+    def attempt():
+        try:
+            desktop.dispatch(path, desktop_body("chat one"))
+            results.append("served")
+        except Exception as exc:  # noqa: BLE001 - the test records the outcome
+            results.append(type(exc).__name__)
+
+    first = threading.Thread(target=attempt)
+    second = threading.Thread(target=attempt)
+    first.start()
+    assert entered.wait(5)
+    second.start()
+    time.sleep(0.3)
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert results == ["served", "served"], "both requests get the one conversation"
+    assert len(made) == 1
+    desktop.close()

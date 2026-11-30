@@ -957,6 +957,7 @@ class Desktop:
         self.key = ""
         self.binding = threading.Lock()
         self.inflight = 0
+        self.connecting = False
         self.reported = False
         self.stopped = False
 
@@ -1030,11 +1031,15 @@ class Desktop:
                 if session is not None and key == self.key:
                     self.inflight += 1
                     return session
-                if session is not None and not self._idle(session) \
+                if self.connecting:
+                    wait = True          # one connection at a time
+                elif session is not None and not self._idle(session) \
                         and time.monotonic() <= deadline:
                     wait = True          # this chat has to finish first
-                elif session is not None:
-                    self._drop()
+                else:
+                    if session is not None:
+                        self._drop()
+                    self.connecting = True
             if wait:
                 time.sleep(0.2)
                 continue
@@ -1043,10 +1048,13 @@ class Desktop:
             try:
                 fresh = self._reconnect()
             except (OSError, EOFError, ValueError) as exc:
+                with self.binding:
+                    self.connecting = False
                 if self.stopped:
                     raise RuntimeError("the desktop session is closed") from exc
                 raise
             with self.binding:
+                self.connecting = False
                 if self.stopped:
                     terminate(fresh.relay)
                     raise RuntimeError("the desktop session is closed")
@@ -1055,7 +1063,6 @@ class Desktop:
                     terminate(fresh.relay)
                     self.inflight += 1
                     return existing
-                self._drop()
                 self.session = fresh
                 self.key = key
                 self.inflight += 1
