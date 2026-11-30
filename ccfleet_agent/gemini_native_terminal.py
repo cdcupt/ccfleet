@@ -54,7 +54,8 @@ CLIENT_TOOLS = ("read_file", "write_file", "edit_file", "run_command")
 SERVER = "client"
 AGENT = "ccfleet-native"
 AUX_TEXT = "CCFleet native session"
-ROUTE = re.compile(r"/v1beta/models/[A-Za-z0-9._-]+:streamGenerateContent\?alt=sse")
+# The interactive CLI asks for ``?alt=sse``; the desktop app omits the query.
+ROUTE = re.compile(r"/v1beta/models/[A-Za-z0-9._-]+:streamGenerateContent(?:\?alt=sse)?")
 TURN_WAIT = 3600.0
 DRAIN_WAIT = 300.0
 TURN_LIMIT = "3600s"
@@ -70,11 +71,30 @@ MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}")
 BENIGN_TOOLS = frozenset(
     {"send_message", "list_resources", "read_resource", "manage_task", "finish"}
 )
+# Google's Antigravity desktop app speaks the same genai dialect through its own
+# gateway variables, so one adapter serves both clients.
+DESKTOP_APP = "/Applications/Antigravity.app"
+DESKTOP_IDENTITY = (
+    '=anchor apple generic and identifier "com.google.antigravity" and '
+    'certificate leaf[subject.OU] = "EQHXZ8M8AV"'
+)
+DESKTOP_MODEL = "gemini-3.8-flash"
 
 
 def require(condition: Any, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def authorized(headers: Any, key: str) -> bool:
+    """The interactive CLI sends ``X-Goog-Api-Key``; the desktop app sends a bearer token."""
+    keys = headers.get_all("X-Goog-Api-Key", [])
+    if keys:
+        return len(keys) == 1 and hmac.compare_digest(keys[0], key)
+    bearers = headers.get_all("Authorization", [])
+    if len(bearers) != 1 or not bearers[0].startswith("Bearer "):
+        return False
+    return hmac.compare_digest(bearers[0][len("Bearer "):], key)
 
 
 def diagnostic_path() -> Optional[Path]:
@@ -140,6 +160,19 @@ def function_responses(body: dict) -> list:
     return [p["functionResponse"] for p in parts(body) if "functionResponse" in p]
 
 
+def continues(pending: dict, outcome: dict) -> bool:
+    """A tool result continues the held call.
+
+    The interactive CLI echoes the call id. The desktop app returns the result
+    for the single outstanding call without one, so the name decides.
+    """
+    call = outcome.get("id")
+    if call:
+        return call == pending["call"]
+    name = outcome.get("name")
+    return not name or name == pending["name"]
+
+
 def entry_time(entry: dict) -> float:
     """Transcript timestamps are UTC; entries without one never match a denial."""
     try:
@@ -167,16 +200,50 @@ def latest_user_text(body: dict) -> str:
     return ""
 
 
+SCHEMA_TYPES = {
+    "STRING": "string",
+    "NUMBER": "number",
+    "INTEGER": "integer",
+    "BOOLEAN": "boolean",
+    "ARRAY": "array",
+    "OBJECT": "object",
+    "NULL": "null",
+}
+
+
+def json_schema(schema: Any) -> Any:
+    """The desktop app declares GenAI schemas with uppercase types; MCP needs JSON Schema."""
+    if not isinstance(schema, dict):
+        return schema
+    converted = {}
+    for key, value in schema.items():
+        if key == "type" and isinstance(value, str):
+            converted[key] = SCHEMA_TYPES.get(value.upper(), value)
+        elif key == "properties" and isinstance(value, dict):
+            converted[key] = {name: json_schema(item) for name, item in value.items()}
+        elif key == "items":
+            converted[key] = json_schema(value)
+        elif key in ("anyOf", "oneOf", "allOf") and isinstance(value, list):
+            converted[key] = [json_schema(item) for item in value]
+        else:
+            converted[key] = value
+    return converted
+
+
 def select_tools(decls: dict) -> dict:
     """The client tools this session exposes to the remote agent."""
-    return {
-        name: {
+    tools = {}
+    for name, decl in decls.items():
+        if name not in CLIENT_TOOLS:
+            continue
+        schema = decl.get("parametersJsonSchema") or decl.get("parameters")
+        if not isinstance(schema, dict):
+            continue
+        tools[name] = {
             "description": decl.get("description", ""),
-            "parametersJsonSchema": decl["parametersJsonSchema"],
+            "parametersJsonSchema": json_schema(schema),
         }
-        for name, decl in decls.items()
-        if name in CLIENT_TOOLS and isinstance(decl.get("parametersJsonSchema"), dict)
-    }
+    return tools
 
 
 def mcp_schema(schema: dict) -> dict:
@@ -247,8 +314,7 @@ def endpoint(dispatch: Any):
                     not self.headers.get("Origin") and not self.headers.get("Transfer-Encoding"),
                     "invalid request",
                 )
-                keys = self.headers.get_all("X-Goog-Api-Key", [])
-                require(len(keys) == 1 and hmac.compare_digest(keys[0], key), "invalid credential")
+                require(authorized(self.headers, key), "invalid credential")
                 sizes = self.headers.get_all("Content-Length", [])
                 require(
                     len(sizes) == 1 and sizes[0].isdigit() and 0 < int(sizes[0]) <= LIMIT,
@@ -511,7 +577,7 @@ class Session:
         with self.state_lock:
             pending = dict(self.pending) if self.pending else None
         responses = function_responses(body)
-        if pending and responses and responses[-1].get("id") == pending["call"]:
+        if pending and responses and continues(pending, responses[-1]):
             outcome = responses[-1].get("response")
             require(isinstance(outcome, dict), "invalid tool result")
             turn = pending["turn"]
@@ -527,7 +593,11 @@ class Session:
             raise ValueError("the local operation result arrived after its turn ended")
         else:
             text = latest_user_text(body)
-            require(text, "the client turn carried no user message")
+            if not text:
+                # Auxiliary requests (for example conversation titling) carry tool
+                # declarations but no user turn. Answer them without disturbing a
+                # held call.
+                return sse({"text": AUX_TEXT})
             with self.state_lock:
                 stale = dict(self.pending) if self.pending else None
                 open_turn = self.turn_open
@@ -742,6 +812,109 @@ def run(binary: Any, project: Any, command: list, profile: Optional[Path] = None
                       flush=True)
                 with child(ui_command, cwd=str(project), env=env) as ui:
                     while ui.poll() is None:
+                        if session.closed.is_set():
+                            print(
+                                "\nThe paired slot connection was lost: "
+                                f"{session.failure or 'no reason was reported'}",
+                                file=sys.stderr,
+                            )
+                            lost = True
+                            break
+                        time.sleep(0.2)
+        finally:
+            session.close()
+    return 2 if lost else 0
+
+
+def desktop_profile() -> Path:
+    override = os.environ.get("CCFLEET_DESKTOP_HOME")
+    if override:
+        return Path(override)
+    return Path.home() / ".config" / "ccfleet" / "antigravity-desktop"
+
+
+def desktop_environment(profile: Path, scratch: Path, url: str, key: str) -> dict:
+    """Google's desktop app reaches a local gateway through its own variables."""
+    env = {
+        name: os.environ[name]
+        for name in ("PATH", "LANG", "USER", "LOGNAME")
+        if name in os.environ
+    }
+    env.update(
+        {
+            "HOME": str(profile),
+            "CFFIXED_USER_HOME": str(profile),
+            "XDG_CONFIG_HOME": str(profile / ".config"),
+            "XDG_DATA_HOME": str(profile / ".local/share"),
+            "GEMINI_HOME": str(profile / ".gemini"),
+            "TMPDIR": str(scratch),
+            "AGY_LLM_GATEWAY_URL": url,
+            "AGY_LLM_GATEWAY_API_KEY": key,
+            "AGY_LLM_GATEWAY_WIRE_PROTOCOL": "genai",
+            "AGY_LLM_GATEWAY_MODELS": DESKTOP_MODEL,
+            "NO_PROXY": "localhost,127.0.0.1",
+            "no_proxy": "localhost,127.0.0.1",
+            "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+        }
+    )
+    env.setdefault("LANG", "en_US.UTF-8")
+    return env
+
+
+def run_desktop(app: Any, command: list, profile: Optional[Path] = None) -> int:
+    """Client role: Google's Antigravity desktop chat, model turns on the slot.
+
+    The app runs against a Fleet profile in its own window. Every model turn goes
+    to the paired slot, which holds the account; the app's own tools read and edit
+    files on this Mac under its permission prompts.
+    """
+    app = Path(app).resolve(strict=True)
+    require(
+        sys.platform == "darwin" and app.is_dir(),
+        "Google's Antigravity desktop app is required",
+    )
+    subprocess.run(
+        ["/usr/bin/codesign", "--verify", "--strict", "-R", DESKTOP_IDENTITY, str(app)],
+        check=True,
+    )
+    profile = Path(profile) if profile else desktop_profile()
+    profile.mkdir(parents=True, mode=0o700, exist_ok=True)
+    os.chmod(profile, 0o700)
+    project = Path.home()
+    with child(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        cwd="/",
+        start_new_session=True,
+    ) as relay:
+        ready = receive(relay.stdout)
+        require(
+            ready.get("ready") == "ccfleet-native-v1",
+            "the paired slot does not offer the native terminal",
+        )
+        session = Session(relay, project, profile)
+        lost = False
+        try:
+            with endpoint(session.dispatch) as (url, key), tempfile.TemporaryDirectory(
+                prefix="ccfleet-desktop-client-", dir="/private/tmp"
+            ) as scratch:
+                env = desktop_environment(profile, Path(scratch), url, key)
+                print(
+                    "CCFleet Antigravity desktop: model turns run on your paired slot, and "
+                    "Google's app keeps the files on this Mac. Ask in the app window.",
+                    flush=True,
+                )
+                with child(
+                    [
+                        str(app / "Contents/MacOS/Antigravity"),
+                        "--user-data-dir=" + str(profile / "ui"),
+                    ],
+                    cwd=str(profile),
+                    env=env,
+                ) as gui:
+                    while gui.poll() is None:
                         if session.closed.is_set():
                             print(
                                 "\nThe paired slot connection was lost: "

@@ -588,3 +588,145 @@ def test_status_uses_only_slot_reply_metadata_including_legacy_turns(tmp_path, m
         session.feed({"turn": "a" * 32, "answer": "I am a different model", **fields})
         session.dispatch(path, body(f"question {i}"))
         assert session.model_status.read_text().strip() == label
+
+
+DESKTOP_TOOLS = [
+    {
+        "functionDeclarations": [
+            {
+                "name": "read_file",
+                "description": "Read a file",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "Path": {"type": "STRING"},
+                        "StartLine": {"type": "INTEGER"},
+                        "toolSummary": {"type": "STRING"},
+                    },
+                    "required": ["Path"],
+                },
+            }
+        ]
+    }
+]
+
+
+def desktop_body(text="hello", response=None):
+    contents = [{"role": "user", "parts": [{"text": text}]}]
+    if response is not None:
+        contents.append({"role": "model", "parts": [{"functionCall": {"name": "read_file"}}]})
+        contents.append({"role": "user", "parts": [{"functionResponse": response}]})
+    return {"contents": contents, "tools": DESKTOP_TOOLS}
+
+
+def test_endpoint_accepts_the_desktop_app_credential():
+    session = terminal.Session(relay(), Path("/tmp"), Path("/tmp"), pump=False)
+    route = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    with terminal.endpoint(session.dispatch) as (url, key):
+        port = int(url.rsplit(":", 1)[1])
+        for path, headers in (
+            (route, {"Authorization": "Bearer " + key}),
+            (route + "?alt=sse", {"X-Goog-Api-Key": key}),
+        ):
+            client = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            client.request("POST", path, body=json.dumps({"contents": []}), headers=headers)
+            reply = client.getresponse()
+            assert reply.status == 200
+            assert terminal.AUX_TEXT in reply.read().decode()
+        refused = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        refused.request("POST", route, body=json.dumps({"contents": []}),
+                        headers={"Authorization": "Bearer nope"})
+        assert refused.getresponse().status == 400
+
+
+def test_desktop_tool_schema_becomes_json_schema():
+    tools = terminal.select_tools(terminal.declarations(desktop_body()))
+    assert tools["read_file"]["parametersJsonSchema"] == {
+        "type": "object",
+        "properties": {
+            "Path": {"type": "string"},
+            "StartLine": {"type": "integer"},
+            "toolSummary": {"type": "string"},
+        },
+        "required": ["Path"],
+    }
+
+
+def test_desktop_tool_result_without_a_call_id_continues_the_held_call(monkeypatch, tmp_path):
+    monkeypatch.setattr(terminal.secrets, "token_hex", lambda _: "t" * 32)
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    session.feed({"turn": "t" * 32, "call": "c" * 32, "name": "read_file", "args": {"Path": "/x"}})
+    path = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    assert "functionCall" in session.dispatch(path, desktop_body())[1].decode()
+    session.relay.stdin.seek(0)
+    session.relay.stdin.truncate()
+    session.feed({"turn": "t" * 32, "answer": "done"})
+    assert "done" in session.dispatch(
+        path, desktop_body(response={"name": "read_file", "response": {"output": "ok"}})
+    )[1].decode()
+    assert session.pending is None and session.turn_open is None
+    assert frames(session.relay.stdin) == [
+        {"turn": "t" * 32, "call": "c" * 32, "result": {"output": "ok"}}
+    ]
+
+
+def test_desktop_auxiliary_request_keeps_a_held_call(monkeypatch, tmp_path):
+    monkeypatch.setattr(terminal.secrets, "token_hex", lambda _: "t" * 32)
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    session.feed({"turn": "t" * 32, "call": "c" * 32, "name": "read_file", "args": {"Path": "/x"}})
+    path = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    session.dispatch(path, desktop_body())
+    session.relay.stdin.seek(0)
+    session.relay.stdin.truncate()
+    mime, payload = session.dispatch(path, {"contents": [], "tools": DESKTOP_TOOLS})
+    assert mime == "text/event-stream" and terminal.AUX_TEXT in payload.decode()
+    assert session.pending["call"] == "c" * 32
+    assert session.relay.stdin.getvalue() == b""
+
+
+def test_desktop_environment_isolates_the_app(tmp_path, monkeypatch):
+    monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("GEMINI_API_KEY", "account-key")
+    env = terminal.desktop_environment(tmp_path, tmp_path / "tmp", "http://127.0.0.1:1", "session-key")
+    assert env["HOME"] == str(tmp_path) and env["TMPDIR"] == str(tmp_path / "tmp")
+    assert env["AGY_LLM_GATEWAY_URL"] == "http://127.0.0.1:1"
+    assert env["AGY_LLM_GATEWAY_API_KEY"] == "session-key"
+    assert env["AGY_LLM_GATEWAY_WIRE_PROTOCOL"] == "genai"
+    assert env["AGY_LLM_GATEWAY_MODELS"] == terminal.DESKTOP_MODEL
+    assert "GEMINI_API_KEY" not in env and "GOOGLE_GEMINI_BASE_URL" not in env
+
+
+def test_launcher_runs_the_desktop_app_over_the_existing_transport(tmp_path, monkeypatch):
+    cli = runpy.run_path(str(ROOT / "laptop/ccfleet"))
+    scope = cli["cmd_gemini"].__globals__
+    device = {
+        "device_id": "test",
+        "slot_id": "slot",
+        "server": "https://ccfleet.io",
+        "endpoint": "wss://ccfleet.io/api/cli/connect",
+    }
+    monkeypatch.setenv("CCFLEET_HOME", str(tmp_path / "config"))
+    monkeypatch.setitem(scope, "load_config", lambda: {"devices": {"test": device}, "active": "test"})
+    monkeypatch.setitem(
+        scope, "ssh_transport_command",
+        lambda d, *, tty, fleet_only: ["paired-transport"],
+    )
+    monkeypatch.setitem(
+        scope, "prepare_agent",
+        lambda *a, **kw: pytest.fail("the desktop app does not need the agy binary"),
+    )
+    calls, loaded = [], []
+
+    def component(name, digest, operation, slot_command):
+        loaded.append((name, digest, operation, slot_command))
+        return SimpleNamespace(run_desktop=lambda app, command: calls.append((app, command)))
+
+    monkeypatch.setitem(scope, "slot_component", component)
+    args = SimpleNamespace(project=str(tmp_path), slot="", app="/Applications/Antigravity.app",
+                           pair=False, preview=False, native=False, desktop=True)
+    assert cli["cmd_gemini"](args) == 0
+    assert calls == [("/Applications/Antigravity.app", ["paired-transport", "ccfleet-gemini-native-v1"])]
+    assert loaded == [
+        ("gemini_native_terminal", cli["NATIVE_TERMINAL_HASH"], "native-terminal",
+         ["paired-transport", "ccfleet-gemini-release-v1"])
+    ]
