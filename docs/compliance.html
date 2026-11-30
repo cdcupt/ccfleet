@@ -155,6 +155,15 @@ Google’s FAQ says consumer plans do not support wrapping headless <code>agy</c
 in third-party applications. For third-party coding agents, Google recommends a
 Gemini Enterprise or Google AI Studio API key. See the
 <a href="https://antigravity.google/docs/faq/">Antigravity FAQ</a>.</p>
+<p><strong>Desktop app.</strong> With <code>ccfleet gemini --desktop</code>, Google’s
+signed Antigravity desktop app runs on the user’s Mac under a separate Fleet profile
+and points its own gateway variables at a loopback Fleet adapter. Model turns travel
+the same SSH route to headless <code>agy</code> on the slot, while the app keeps its
+files, shell commands and permission prompts on the Mac. The app’s model traffic is
+not sent to Google from the Mac in this mode; prompts, requested file contents and
+tool output still reach the slot and Google as model context. Google documents a
+gateway mode for this app only with a Cloud service account and per-request billing,
+so the consumer-plan and terms caveats below apply to this mode unchanged.</p>
 <p>Item 6 of the <a href="https://antigravity.google/terms">Antigravity Additional
 Terms of Service</a> treats third-party access as a breach and says Google may
 suspend or terminate Antigravity or Gemini CLI accounts. That risk applies even
