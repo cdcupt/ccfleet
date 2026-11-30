@@ -945,25 +945,32 @@ class Desktop:
             session.close()
             terminate(relay)
 
-    def _idle(self, session: Session) -> None:
-        """Let the previous chat finish before its connection is replaced."""
-        deadline = time.monotonic() + SWITCH_WAIT
-        while time.monotonic() < deadline and not session.closed.is_set():
-            with session.state_lock:
-                busy = session.turn_open is not None or session.pending is not None
-            if not busy:
-                return
-            time.sleep(0.2)
+    def _idle(self, session: Session) -> bool:
+        with session.state_lock:
+            return session.turn_open is None and session.pending is None
 
     def _bound(self, key: str) -> Session:
-        if self.session is not None and not self.session.closed.is_set() and key == self.key:
-            return self.session
-        if self.session is not None:
-            self._idle(self.session)
-            self._drop()
-        self.session = self._connect()
-        self.key = key
-        return self.session
+        """The slot serves one conversation at a time, so a chat switch rebinds it.
+
+        The wait happens outside the lock: the chat that is finishing still needs
+        to deliver its tool result, which arrives as a continuation.
+        """
+        deadline = time.monotonic() + SWITCH_WAIT
+        while True:
+            with self.binding:
+                session = self.session
+                if session is None or session.closed.is_set():
+                    self.session = self._connect()
+                    self.key = key
+                    return self.session
+                if key == self.key:
+                    return session
+                if self._idle(session) or time.monotonic() > deadline:
+                    self._drop()
+                    self.session = self._connect()
+                    self.key = key
+                    return self.session
+            time.sleep(0.2)
 
     def dispatch(self, path: str, body: dict) -> tuple:
         key = conversation_key(body)
@@ -971,8 +978,14 @@ class Desktop:
             # Titling arrives before any chat and needs no connection of its own.
             require(ROUTE.fullmatch(path), "invalid model route")
             return sse({"text": AUX_TEXT})
-        with self.binding:
-            return self._bound(key or self.key).dispatch(path, body)
+        if is_continuation(body):
+            # A tool result belongs to the turn already in flight, whichever chat
+            # sent it, so it must never wait for a chat switch to finish.
+            with self.binding:
+                session = self.session
+            if session is not None and not session.closed.is_set():
+                return session.dispatch(path, body)
+        return self._bound(key or self.key).dispatch(path, body)
 
     def failure(self) -> Optional[str]:
         """A connection that dropped while the app was still open, reported once."""

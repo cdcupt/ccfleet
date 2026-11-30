@@ -835,3 +835,30 @@ def test_session_ignores_a_historical_tool_result(monkeypatch, tmp_path):
     sent = frames(session.relay.stdin)
     assert {"turn": "u" * 32, "prompt": "second question"} in sent
     assert any(f.get("call") == "c" * 32 and "error" in f for f in sent)
+
+
+def test_desktop_serves_a_continuation_while_another_chat_waits(monkeypatch, tmp_path):
+    """A chat switch must not block the running chat's own tool result."""
+    made = []
+
+    def connect(self):
+        made.append(FakeSession())
+        return made[-1]
+
+    monkeypatch.setattr(terminal.Desktop, "_connect", connect)
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    desktop.dispatch(path, desktop_body("chat one"))
+    first = made[0]
+    first.turn_open = "t" * 32
+    waiter = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat two")))
+    waiter.start()
+    time.sleep(0.4)
+    assert len(made) == 1, "the switch waits for the running turn"
+    desktop.dispatch(path, desktop_body("chat one",
+                                        {"name": "read_file", "response": {"output": "ok"}}))
+    assert len(first.paths) == 2, "the continuation reached the bound conversation"
+    first.turn_open = None
+    waiter.join(5)
+    assert not waiter.is_alive() and len(made) == 2, "the waiting chat rebinds afterwards"
+    desktop.close()
