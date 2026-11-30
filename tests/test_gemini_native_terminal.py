@@ -862,3 +862,52 @@ def test_desktop_serves_a_continuation_while_another_chat_waits(monkeypatch, tmp
     waiter.join(5)
     assert not waiter.is_alive() and len(made) == 2, "the waiting chat rebinds afterwards"
     desktop.close()
+
+
+class SlowSession(FakeSession):
+    def __init__(self):
+        super().__init__()
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def dispatch(self, path, body):
+        self.paths.append(path)
+        self.entered.set()
+        self.release.wait(5)
+        return terminal.sse("")
+
+
+def test_desktop_releases_a_failed_connection_before_reconnecting(monkeypatch, tmp_path):
+    made = []
+    monkeypatch.setattr(terminal.Desktop, "_connect",
+                        lambda self: made.append(FakeSession()) or made[-1])
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "v1beta/models/gemini:streamGenerateContent"
+    desktop.dispatch(path, desktop_body("chat one"))
+    first = made[0]
+    first.closed.set()  # the slot reported a fatal error
+    desktop.dispatch(path, desktop_body("chat one"))
+    assert len(made) == 2, "a failed session must not hold the slot"
+    assert first.relay.stdin.closed, "the failed transport was released"
+    desktop.close()
+
+
+def test_desktop_waits_for_an_admitted_request(monkeypatch, tmp_path):
+    made = []
+    monkeypatch.setattr(terminal.Desktop, "_connect",
+                        lambda self: made.append(SlowSession()) or made[-1])
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "v1beta/models/gemini:streamGenerateContent"
+    first = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat one")))
+    first.start()
+    assert made[0].entered.wait(5)
+    second = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat two")))
+    second.start()
+    time.sleep(0.4)
+    assert len(made) == 1, "an admitted request keeps its conversation"
+    assert not made[0].closed.is_set()
+    made[0].release.set()
+    first.join(5)
+    second.join(5)
+    assert len(made) == 2, "the waiting chat rebinds once the request finishes"
+    desktop.close()

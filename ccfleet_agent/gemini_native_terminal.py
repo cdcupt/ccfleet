@@ -915,6 +915,7 @@ class Desktop:
         self.session: Optional[Session] = None
         self.key = ""
         self.binding = threading.Lock()
+        self.inflight = 0
         self.reported = False
 
     def _connect(self) -> Session:
@@ -946,29 +947,41 @@ class Desktop:
             terminate(relay)
 
     def _idle(self, session: Session) -> bool:
+        """Called under the binding lock: no turn, no tool call, no admitted request."""
         with session.state_lock:
-            return session.turn_open is None and session.pending is None
+            if session.turn_open is not None or session.pending is not None:
+                return False
+        return self.inflight == 0
 
-    def _bound(self, key: str) -> Session:
-        """The slot serves one conversation at a time, so a chat switch rebinds it.
+    def _admit(self, key: str) -> Session:
+        """Choose the conversation for this request and reserve it.
 
-        The wait happens outside the lock: the chat that is finishing still needs
-        to deliver its tool result, which arrives as a continuation.
+        The slot serves one conversation at a time, so a different chat rebinds
+        it. The wait happens outside the lock, because the chat that is finishing
+        still has to deliver its tool result, which arrives as a continuation.
         """
         deadline = time.monotonic() + SWITCH_WAIT
         while True:
             with self.binding:
                 session = self.session
-                if session is None or session.closed.is_set():
+                if session is not None and session.closed.is_set():
+                    # A failed session still holds the slot until its transport is
+                    # released, so a retry would be refused as already in use.
+                    self._drop()
+                    session = None
+                if session is None:
                     self.session = self._connect()
                     self.key = key
+                    self.inflight += 1
                     return self.session
                 if key == self.key:
+                    self.inflight += 1
                     return session
                 if self._idle(session) or time.monotonic() > deadline:
                     self._drop()
                     self.session = self._connect()
                     self.key = key
+                    self.inflight += 1
                     return self.session
             time.sleep(0.2)
 
@@ -983,9 +996,22 @@ class Desktop:
             # sent it, so it must never wait for a chat switch to finish.
             with self.binding:
                 session = self.session
-            if session is not None and not session.closed.is_set():
-                return session.dispatch(path, body)
-        return self._bound(key or self.key).dispatch(path, body)
+                if session is not None and not session.closed.is_set():
+                    self.inflight += 1
+                else:
+                    session = None
+            if session is not None:
+                try:
+                    return session.dispatch(path, body)
+                finally:
+                    with self.binding:
+                        self.inflight -= 1
+        session = self._admit(key or self.key)
+        try:
+            return session.dispatch(path, body)
+        finally:
+            with self.binding:
+                self.inflight -= 1
 
     def failure(self) -> Optional[str]:
         """A connection that dropped while the app was still open, reported once."""
