@@ -35,6 +35,7 @@ import os
 import queue
 import re
 import secrets
+import select
 import shlex
 import shutil
 import signal
@@ -54,7 +55,8 @@ CLIENT_TOOLS = ("read_file", "write_file", "edit_file", "run_command")
 SERVER = "client"
 AGENT = "ccfleet-native"
 AUX_TEXT = "CCFleet native session"
-ROUTE = re.compile(r"/v1beta/models/[A-Za-z0-9._-]+:streamGenerateContent\?alt=sse")
+# The interactive CLI asks for ``?alt=sse``; the desktop app omits the query.
+ROUTE = re.compile(r"/v1beta/models/[A-Za-z0-9._-]+:streamGenerateContent(?:\?alt=sse)?")
 TURN_WAIT = 3600.0
 DRAIN_WAIT = 300.0
 TURN_LIMIT = "3600s"
@@ -70,11 +72,42 @@ MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}")
 BENIGN_TOOLS = frozenset(
     {"send_message", "list_resources", "read_resource", "manage_task", "finish"}
 )
+# Google's Antigravity desktop app speaks the same genai dialect through its own
+# gateway variables, so one adapter serves both clients.
+DESKTOP_APP = "/Applications/Antigravity.app"
+DESKTOP_IDENTITY = (
+    '=anchor apple generic and identifier "com.google.antigravity" and '
+    'certificate leaf[subject.OU] = "EQHXZ8M8AV"'
+)
+DESKTOP_MODEL = "gemini-3.8-flash"
+# One slot conversation at a time: switching chats waits this long for the
+# previous chat's turn before its connection is replaced.
+SWITCH_WAIT = 600.0
+# The slot allows three seconds for a worker to exit after its transport closes,
+# so a replacement connection may be refused for that long.
+RECONNECT_WAIT = 3.5
+# A paired slot answers with its ready frame at once; a silent relay must not be
+# able to block a connection forever.
+HANDSHAKE_WAIT = 10.0
+# How long a closing session waits for a stalled writer before the transport is
+# terminated underneath it.
+CLOSE_WAIT = 1.0
 
 
 def require(condition: Any, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def authorized(headers: Any, key: str) -> bool:
+    """The interactive CLI sends ``X-Goog-Api-Key``; the desktop app sends a bearer token."""
+    keys = headers.get_all("X-Goog-Api-Key", [])
+    if keys:
+        return len(keys) == 1 and hmac.compare_digest(keys[0], key)
+    bearers = headers.get_all("Authorization", [])
+    if len(bearers) != 1 or not bearers[0].startswith("Bearer "):
+        return False
+    return hmac.compare_digest(bearers[0][len("Bearer "):], key)
 
 
 def diagnostic_path() -> Optional[Path]:
@@ -140,6 +173,19 @@ def function_responses(body: dict) -> list:
     return [p["functionResponse"] for p in parts(body) if "functionResponse" in p]
 
 
+def continues(pending: dict, outcome: dict) -> bool:
+    """A tool result continues the held call.
+
+    The interactive CLI echoes the call id. The desktop app returns the result
+    for the single outstanding call without one, so the name decides.
+    """
+    call = outcome.get("id")
+    if call:
+        return call == pending["call"]
+    name = outcome.get("name")
+    return not name or name == pending["name"]
+
+
 def entry_time(entry: dict) -> float:
     """Transcript timestamps are UTC; entries without one never match a denial."""
     try:
@@ -167,16 +213,50 @@ def latest_user_text(body: dict) -> str:
     return ""
 
 
+SCHEMA_TYPES = {
+    "STRING": "string",
+    "NUMBER": "number",
+    "INTEGER": "integer",
+    "BOOLEAN": "boolean",
+    "ARRAY": "array",
+    "OBJECT": "object",
+    "NULL": "null",
+}
+
+
+def json_schema(schema: Any) -> Any:
+    """The desktop app declares GenAI schemas with uppercase types; MCP needs JSON Schema."""
+    if not isinstance(schema, dict):
+        return schema
+    converted = {}
+    for key, value in schema.items():
+        if key == "type" and isinstance(value, str):
+            converted[key] = SCHEMA_TYPES.get(value.upper(), value)
+        elif key == "properties" and isinstance(value, dict):
+            converted[key] = {name: json_schema(item) for name, item in value.items()}
+        elif key == "items":
+            converted[key] = json_schema(value)
+        elif key in ("anyOf", "oneOf", "allOf") and isinstance(value, list):
+            converted[key] = [json_schema(item) for item in value]
+        else:
+            converted[key] = value
+    return converted
+
+
 def select_tools(decls: dict) -> dict:
     """The client tools this session exposes to the remote agent."""
-    return {
-        name: {
+    tools = {}
+    for name, decl in decls.items():
+        if name not in CLIENT_TOOLS:
+            continue
+        schema = decl.get("parametersJsonSchema") or decl.get("parameters")
+        if not isinstance(schema, dict):
+            continue
+        tools[name] = {
             "description": decl.get("description", ""),
-            "parametersJsonSchema": decl["parametersJsonSchema"],
+            "parametersJsonSchema": json_schema(schema),
         }
-        for name, decl in decls.items()
-        if name in CLIENT_TOOLS and isinstance(decl.get("parametersJsonSchema"), dict)
-    }
+    return tools
 
 
 def mcp_schema(schema: dict) -> dict:
@@ -247,8 +327,7 @@ def endpoint(dispatch: Any):
                     not self.headers.get("Origin") and not self.headers.get("Transfer-Encoding"),
                     "invalid request",
                 )
-                keys = self.headers.get_all("X-Goog-Api-Key", [])
-                require(len(keys) == 1 and hmac.compare_digest(keys[0], key), "invalid credential")
+                require(authorized(self.headers, key), "invalid credential")
                 sizes = self.headers.get_all("Content-Length", [])
                 require(
                     len(sizes) == 1 and sizes[0].isdigit() and 0 < int(sizes[0]) <= LIMIT,
@@ -386,8 +465,18 @@ class Session:
             frame(self.relay.stdin, message)
 
     def close(self) -> None:
-        with contextlib.suppress(OSError, ValueError, EOFError):
-            self.send({"bye": True})
+        """Close the session without waiting on a transport whose write is stalled.
+
+        A relay that stops reading leaves a writer holding ``send_lock``; the
+        goodbye is therefore attempted only briefly, so teardown can still reach
+        the process itself.
+        """
+        if self.send_lock.acquire(timeout=CLOSE_WAIT):
+            try:
+                with contextlib.suppress(OSError, ValueError, EOFError):
+                    frame(self.relay.stdin, {"bye": True})
+            finally:
+                self.send_lock.release()
         with contextlib.suppress(OSError):
             self.relay.stdin.close()
         self.closed.set()
@@ -506,12 +595,14 @@ class Session:
         if cached is not None and time.time() - cached[0] < REPLAY_AGE:
             return cached[1]
         tools = select_tools(decls)
-        require(tools, "the client Antigravity CLI did not declare the expected tools")
-        self.declared = decls
+        require(tools, "the connecting client did not declare the expected tools")
+        # Validation and argument completion must read the same normalized schemas
+        # the slot was given, not the raw declarations.
+        self.declared = tools
         with self.state_lock:
             pending = dict(self.pending) if self.pending else None
         responses = function_responses(body)
-        if pending and responses and responses[-1].get("id") == pending["call"]:
+        if pending and responses and is_continuation(body) and continues(pending, responses[-1]):
             outcome = responses[-1].get("response")
             require(isinstance(outcome, dict), "invalid tool result")
             turn = pending["turn"]
@@ -527,7 +618,11 @@ class Session:
             raise ValueError("the local operation result arrived after its turn ended")
         else:
             text = latest_user_text(body)
-            require(text, "the client turn carried no user message")
+            if not text:
+                # Auxiliary requests (for example conversation titling) carry tool
+                # declarations but no user turn. Answer them without disturbing a
+                # held call.
+                return sse({"text": AUX_TEXT})
             with self.state_lock:
                 stale = dict(self.pending) if self.pending else None
                 open_turn = self.turn_open
@@ -753,6 +848,348 @@ def run(binary: Any, project: Any, command: list, profile: Optional[Path] = None
                         time.sleep(0.2)
         finally:
             session.close()
+    return 2 if lost else 0
+
+
+def desktop_profile() -> Path:
+    override = os.environ.get("CCFLEET_DESKTOP_HOME")
+    if override:
+        return Path(override)
+    return Path.home() / ".config" / "ccfleet" / "antigravity-desktop"
+
+
+def desktop_environment(profile: Path, scratch: Path, url: str, key: str) -> dict:
+    """Google's desktop app reaches a local gateway through its own variables."""
+    env = {
+        name: os.environ[name]
+        for name in ("PATH", "LANG", "USER", "LOGNAME")
+        if name in os.environ
+    }
+    env.update(
+        {
+            "HOME": str(profile),
+            "CFFIXED_USER_HOME": str(profile),
+            "XDG_CONFIG_HOME": str(profile / ".config"),
+            "XDG_DATA_HOME": str(profile / ".local/share"),
+            "GEMINI_HOME": str(profile / ".gemini"),
+            "TMPDIR": str(scratch),
+            "AGY_LLM_GATEWAY_URL": url,
+            "AGY_LLM_GATEWAY_API_KEY": key,
+            "AGY_LLM_GATEWAY_WIRE_PROTOCOL": "genai",
+            "AGY_LLM_GATEWAY_MODELS": DESKTOP_MODEL,
+            "NO_PROXY": "localhost,127.0.0.1",
+            "no_proxy": "localhost,127.0.0.1",
+            "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+        }
+    )
+    env.setdefault("LANG", "en_US.UTF-8")
+    return env
+
+
+def handshake(stream: Any, stopped: Any = None, timeout: float = HANDSHAKE_WAIT) -> dict:
+    """Read the slot's ready frame, bounded at every step.
+
+    A relay that sends part of a frame and stalls must not be able to hold a
+    connection open, so the deadline and the cancellation check cover the whole
+    frame, not just the first readable byte.
+    """
+    deadline = time.monotonic() + timeout
+
+    def filled(count: int) -> bytes:
+        data = bytearray()
+        while len(data) < count:
+            if stopped is not None and stopped():
+                raise ValueError("the desktop session is closed")
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, "the paired slot did not answer")
+            readable, _, _ = select.select([stream], [], [], min(1.0, remaining))
+            if not readable:
+                continue
+            # Return what has arrived instead of blocking for the whole count.
+            chunk = (stream.read1(count - len(data)) if hasattr(stream, "read1")
+                     else os.read(stream.fileno(), count - len(data)))
+            if not chunk:
+                raise EOFError("slot connection closed")
+            data.extend(chunk)
+        return bytes(data)
+
+    size = int.from_bytes(filled(4), "big")
+    require(0 < size <= LIMIT, "invalid frame size")
+    data = json.loads(filled(size))
+    require(isinstance(data, dict), "invalid frame")
+    return data
+
+
+def terminate(proc: Any) -> None:
+    """Stop a grouped child and reap it."""
+    if proc.poll() is None:
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGTERM)
+        if proc.poll() is None:
+            # Not a group leader: signal the process itself.
+            with contextlib.suppress(OSError):
+                proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(OSError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            with contextlib.suppress(OSError):
+                proc.kill()
+            proc.wait()
+    for stream in (proc.stdin, proc.stdout):
+        if stream is not None:
+            with contextlib.suppress(OSError):
+                stream.close()
+
+
+def conversation_key(body: dict) -> str:
+    """Which desktop chat sent this request.
+
+    The app sends a chat's whole history every turn, so its opening user message
+    identifies the chat. An auxiliary request carries no user turn and returns "".
+    """
+    for content in body.get("contents", []):
+        if content.get("role") != "user":
+            continue
+        for part in content.get("parts", []):
+            text = part.get("text")
+            if isinstance(text, str) and text.strip():
+                return hashlib.sha256(text.strip().encode()).hexdigest()[:32]
+    return ""
+
+
+class Desktop:
+    """Serve the desktop app from the slot's single conversation at a time.
+
+    A paired Mac admits one native conversation at a time, and the app can keep
+    several chats open. A request from a different chat rebinds the connection,
+    so each chat keeps its own remote conversation instead of answering,
+    cancelling or inheriting another chat's context.
+    """
+
+    def __init__(self, command: list, profile: Path, project: Path) -> None:
+        self.command = command
+        self.profile = profile
+        self.project = project
+        self.session: Optional[Session] = None
+        self.key = ""
+        self.binding = threading.Lock()
+        self.inflight = 0
+        self.connecting = False
+        self.reported = False
+        self.stopped = False
+
+    def _connect(self) -> Session:
+        relay = subprocess.Popen(
+            self.command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            cwd="/",
+            start_new_session=True,
+        )
+        try:
+            ready = handshake(relay.stdout, lambda: self.stopped)
+            require(
+                ready.get("ready") == "ccfleet-native-v1",
+                "the paired slot does not offer the native terminal",
+            )
+        except BaseException:
+            terminate(relay)
+            raise
+        return Session(relay, self.project, self.profile)
+
+    def _reconnect(self) -> Session:
+        """Open a replacement, giving the slot time to release the previous worker."""
+        deadline = time.monotonic() + RECONNECT_WAIT
+        while True:
+            if self.stopped:
+                raise RuntimeError("the desktop session is closed")
+            try:
+                return self._connect()
+            except (OSError, EOFError, ValueError):
+                if self.stopped or time.monotonic() > deadline:
+                    raise
+                time.sleep(0.5)
+
+    def _drop(self) -> None:
+        session, self.session = self.session, None
+        self.key = ""
+        if session is None:
+            return
+        relay = session.relay
+        # A relay that stopped reading leaves writers blocked inside the pipe, so
+        # the goodbye is attempted on its own thread and the process is signalled
+        # regardless: only that releases the writers and the slot.
+        closer = threading.Thread(target=session.close, daemon=True)
+        closer.start()
+        closer.join(CLOSE_WAIT)
+        terminate(relay)
+        closer.join(1.0)
+
+    def _idle(self, session: Session) -> bool:
+        """Called under the binding lock: no turn, no tool call, no admitted request."""
+        with session.state_lock:
+            if session.turn_open is not None or session.pending is not None:
+                return False
+        return self.inflight == 0
+
+    def _admit(self, key: str) -> Session:
+        """Choose the conversation for this request and reserve it.
+
+        The slot serves one conversation at a time, so a different chat rebinds
+        it. The wait happens outside the lock, because the chat that is finishing
+        still has to deliver its tool result, which arrives as a continuation.
+        """
+        deadline = time.monotonic() + SWITCH_WAIT
+        while True:
+            wait = False
+            with self.binding:
+                if self.stopped:
+                    raise RuntimeError("the desktop session is closed")
+                session = self.session
+                if session is not None and session.closed.is_set():
+                    # A failed session still holds the slot until its transport is
+                    # released, so a retry would be refused as already in use.
+                    self._drop()
+                    session = None
+                if session is not None and key == self.key:
+                    self.inflight += 1
+                    return session
+                if self.connecting:
+                    wait = True          # one connection at a time
+                elif session is not None and not self._idle(session) \
+                        and time.monotonic() <= deadline:
+                    wait = True          # this chat has to finish first
+                else:
+                    if session is not None:
+                        self._drop()
+                    self.connecting = True
+            if wait:
+                time.sleep(0.2)
+                continue
+            # Connect without the lock: closing the session must not wait for a
+            # connection that is still starting.
+            try:
+                fresh = self._reconnect()
+            except (OSError, EOFError, ValueError) as exc:
+                with self.binding:
+                    self.connecting = False
+                if self.stopped:
+                    raise RuntimeError("the desktop session is closed") from exc
+                raise
+            with self.binding:
+                self.connecting = False
+                if self.stopped:
+                    terminate(fresh.relay)
+                    raise RuntimeError("the desktop session is closed")
+                existing = self.session
+                if existing is not None and not existing.closed.is_set() and self.key == key:
+                    terminate(fresh.relay)
+                    self.inflight += 1
+                    return existing
+                self.session = fresh
+                self.key = key
+                self.inflight += 1
+                return fresh
+
+    def dispatch(self, path: str, body: dict) -> tuple:
+        key = conversation_key(body)
+        if not key and self.session is None:
+            # Titling arrives before any chat and needs no connection of its own.
+            require(ROUTE.fullmatch(path), "invalid model route")
+            return sse({"text": AUX_TEXT})
+        if is_continuation(body):
+            # A tool result belongs to the turn already in flight, whichever chat
+            # sent it, so it must never wait for a chat switch to finish.
+            with self.binding:
+                session = self.session
+                if session is not None and not session.closed.is_set():
+                    self.inflight += 1
+                else:
+                    session = None
+            if session is not None:
+                try:
+                    return session.dispatch(path, body)
+                finally:
+                    with self.binding:
+                        self.inflight -= 1
+        session = self._admit(key or self.key)
+        try:
+            return session.dispatch(path, body)
+        finally:
+            with self.binding:
+                self.inflight -= 1
+
+    def failure(self) -> Optional[str]:
+        """A connection that dropped while the app was still open, reported once."""
+        with self.binding:
+            session = self.session
+            if session is not None and session.closed.is_set() and not self.reported:
+                self.reported = True
+                return session.failure or "the slot connection closed"
+        return None
+
+    def close(self) -> None:
+        """End the session; a waiting request is refused instead of reconnecting."""
+        with self.binding:
+            self.stopped = True
+            self._drop()
+
+
+def run_desktop(app: Any, command: list, profile: Optional[Path] = None) -> int:
+    """Client role: Google's Antigravity desktop chat, model turns on the slot.
+
+    The app runs against a Fleet profile in its own window. Every model turn goes
+    to the paired slot, which holds the account; the app's own tools read and edit
+    files on this Mac under its permission prompts. Each chat in the app gets its
+    own slot conversation.
+    """
+    app = Path(app).resolve(strict=True)
+    require(
+        sys.platform == "darwin" and app.is_dir(),
+        "Google's Antigravity desktop app is required",
+    )
+    subprocess.run(
+        ["/usr/bin/codesign", "--verify", "--strict", "-R", DESKTOP_IDENTITY, str(app)],
+        check=True,
+    )
+    profile = Path(profile) if profile else desktop_profile()
+    profile.mkdir(parents=True, mode=0o700, exist_ok=True)
+    os.chmod(profile, 0o700)
+    desktop = Desktop(command, profile, Path.home())
+    lost = False
+    try:
+        with endpoint(desktop.dispatch) as (url, key), tempfile.TemporaryDirectory(
+            prefix="ccfleet-desktop-client-", dir="/private/tmp"
+        ) as scratch:
+            env = desktop_environment(profile, Path(scratch), url, key)
+            print(
+                "CCFleet Antigravity desktop: model turns run on your paired slot, and "
+                "Google's app keeps the files on this Mac. Ask in the app window.",
+                flush=True,
+            )
+            with child(
+                [
+                    str(app / "Contents/MacOS/Antigravity"),
+                    "--user-data-dir=" + str(profile / "ui"),
+                ],
+                cwd=str(profile),
+                env=env,
+            ) as gui:
+                while gui.poll() is None:
+                    problem = desktop.failure()
+                    if problem is not None:
+                        # One chat's link may drop without ending the app session.
+                        print(
+                            f"\nA paired slot connection was lost: {problem}",
+                            file=sys.stderr,
+                        )
+                        lost = True
+                    time.sleep(0.2)
+    finally:
+        desktop.close()
     return 2 if lost else 0
 
 

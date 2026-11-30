@@ -3,7 +3,10 @@ import hashlib
 import http.client
 import io
 import json
+import os
 import runpy
+import subprocess
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -588,3 +591,509 @@ def test_status_uses_only_slot_reply_metadata_including_legacy_turns(tmp_path, m
         session.feed({"turn": "a" * 32, "answer": "I am a different model", **fields})
         session.dispatch(path, body(f"question {i}"))
         assert session.model_status.read_text().strip() == label
+
+
+DESKTOP_TOOLS = [
+    {
+        "functionDeclarations": [
+            {
+                "name": "read_file",
+                "description": "Read a file",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "Path": {"type": "STRING"},
+                        "StartLine": {"type": "INTEGER"},
+                        "toolSummary": {"type": "STRING"},
+                    },
+                    "required": ["Path"],
+                },
+            }
+        ]
+    }
+]
+
+
+def desktop_body(text="hello", response=None):
+    contents = [{"role": "user", "parts": [{"text": text}]}]
+    if response is not None:
+        contents.append({"role": "model", "parts": [{"functionCall": {"name": "read_file"}}]})
+        contents.append({"role": "user", "parts": [{"functionResponse": response}]})
+    return {"contents": contents, "tools": DESKTOP_TOOLS}
+
+
+def test_endpoint_accepts_the_desktop_app_credential():
+    session = terminal.Session(relay(), Path("/tmp"), Path("/tmp"), pump=False)
+    route = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    with terminal.endpoint(session.dispatch) as (url, key):
+        port = int(url.rsplit(":", 1)[1])
+        for path, headers in (
+            (route, {"Authorization": "Bearer " + key}),
+            (route + "?alt=sse", {"X-Goog-Api-Key": key}),
+        ):
+            client = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            client.request("POST", path, body=json.dumps({"contents": []}), headers=headers)
+            reply = client.getresponse()
+            assert reply.status == 200
+            assert terminal.AUX_TEXT in reply.read().decode()
+        refused = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        refused.request("POST", route, body=json.dumps({"contents": []}),
+                        headers={"Authorization": "Bearer nope"})
+        assert refused.getresponse().status == 400
+
+
+def test_desktop_tool_schema_becomes_json_schema():
+    tools = terminal.select_tools(terminal.declarations(desktop_body()))
+    assert tools["read_file"]["parametersJsonSchema"] == {
+        "type": "object",
+        "properties": {
+            "Path": {"type": "string"},
+            "StartLine": {"type": "integer"},
+            "toolSummary": {"type": "string"},
+        },
+        "required": ["Path"],
+    }
+
+
+def test_desktop_tool_result_without_a_call_id_continues_the_held_call(monkeypatch, tmp_path):
+    monkeypatch.setattr(terminal.secrets, "token_hex", lambda _: "t" * 32)
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    session.feed({"turn": "t" * 32, "call": "c" * 32, "name": "read_file", "args": {"Path": "/x"}})
+    path = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    assert "functionCall" in session.dispatch(path, desktop_body())[1].decode()
+    session.relay.stdin.seek(0)
+    session.relay.stdin.truncate()
+    session.feed({"turn": "t" * 32, "answer": "done"})
+    assert "done" in session.dispatch(
+        path, desktop_body(response={"name": "read_file", "response": {"output": "ok"}})
+    )[1].decode()
+    assert session.pending is None and session.turn_open is None
+    assert frames(session.relay.stdin) == [
+        {"turn": "t" * 32, "call": "c" * 32, "result": {"output": "ok"}}
+    ]
+
+
+def test_desktop_auxiliary_request_keeps_a_held_call(monkeypatch, tmp_path):
+    monkeypatch.setattr(terminal.secrets, "token_hex", lambda _: "t" * 32)
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    session.feed({"turn": "t" * 32, "call": "c" * 32, "name": "read_file", "args": {"Path": "/x"}})
+    path = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    session.dispatch(path, desktop_body())
+    session.relay.stdin.seek(0)
+    session.relay.stdin.truncate()
+    mime, payload = session.dispatch(path, {"contents": [], "tools": DESKTOP_TOOLS})
+    assert mime == "text/event-stream" and terminal.AUX_TEXT in payload.decode()
+    assert session.pending["call"] == "c" * 32
+    assert session.relay.stdin.getvalue() == b""
+
+
+def test_desktop_environment_isolates_the_app(tmp_path, monkeypatch):
+    monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("GEMINI_API_KEY", "account-key")
+    env = terminal.desktop_environment(tmp_path, tmp_path / "tmp", "http://127.0.0.1:1", "session-key")
+    assert env["HOME"] == str(tmp_path) and env["TMPDIR"] == str(tmp_path / "tmp")
+    assert env["AGY_LLM_GATEWAY_URL"] == "http://127.0.0.1:1"
+    assert env["AGY_LLM_GATEWAY_API_KEY"] == "session-key"
+    assert env["AGY_LLM_GATEWAY_WIRE_PROTOCOL"] == "genai"
+    assert env["AGY_LLM_GATEWAY_MODELS"] == terminal.DESKTOP_MODEL
+    assert "GEMINI_API_KEY" not in env and "GOOGLE_GEMINI_BASE_URL" not in env
+
+
+def test_launcher_runs_the_desktop_app_over_the_existing_transport(tmp_path, monkeypatch):
+    cli = runpy.run_path(str(ROOT / "laptop/ccfleet"))
+    scope = cli["cmd_gemini"].__globals__
+    device = {
+        "device_id": "test",
+        "slot_id": "slot",
+        "server": "https://ccfleet.io",
+        "endpoint": "wss://ccfleet.io/api/cli/connect",
+    }
+    monkeypatch.setenv("CCFLEET_HOME", str(tmp_path / "config"))
+    monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setitem(scope, "load_config", lambda: {"devices": {"test": device}, "active": "test"})
+    monkeypatch.setitem(
+        scope, "ssh_transport_command",
+        lambda d, *, tty, fleet_only: ["paired-transport"],
+    )
+    monkeypatch.setitem(
+        scope, "prepare_agent",
+        lambda *a, **kw: pytest.fail("the desktop app does not need the agy binary"),
+    )
+    calls, loaded = [], []
+
+    def component(name, digest, operation, slot_command):
+        loaded.append((name, digest, operation, slot_command))
+        return SimpleNamespace(
+            run_desktop=lambda app, command: calls.append((app, command)) or 0
+        )
+
+    monkeypatch.setitem(scope, "slot_component", component)
+    args = SimpleNamespace(project=str(tmp_path), slot="", app="/Applications/Antigravity.app",
+                           pair=False, preview=False, native=False, desktop=True)
+    assert cli["cmd_gemini"](args) == 0
+    assert calls == [("/Applications/Antigravity.app", ["paired-transport", "ccfleet-gemini-native-v1"])]
+    assert loaded == [
+        ("gemini_native_terminal", cli["NATIVE_TERMINAL_HASH"], "native-terminal",
+         ["paired-transport", "ccfleet-gemini-release-v1"])
+    ]
+
+
+class FakeProcess:
+    def __init__(self):
+        self.stdin, self.stdout = io.BytesIO(), io.BytesIO()
+
+    def poll(self):
+        return 0
+
+    def wait(self, timeout=None):
+        return 0
+
+
+class FakeSession:
+    def __init__(self):
+        self.closed = threading.Event()
+        self.failure = None
+        self.relay = FakeProcess()
+        self.paths = []
+        self.turn_open = None
+        self.pending = None
+        self.state_lock = threading.Lock()
+
+    def dispatch(self, path, body):
+        self.paths.append(path)
+        return terminal.sse({"text": "ok"})
+
+    def close(self):
+        self.closed.set()
+
+
+def test_conversation_key_separates_desktop_chats():
+    key = terminal.conversation_key(desktop_body("first chat"))
+    assert key and key == terminal.conversation_key(desktop_body("first chat"))
+    assert key != terminal.conversation_key(desktop_body("another chat"))
+    assert terminal.conversation_key({"contents": [], "tools": DESKTOP_TOOLS}) == ""
+
+
+def test_desktop_rebinds_the_connection_when_the_chat_changes(monkeypatch, tmp_path):
+    made = []
+
+    def connect(self):
+        made.append(FakeSession())
+        return made[-1]
+
+    monkeypatch.setattr(terminal.Desktop, "_connect", connect)
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    desktop.dispatch(path, desktop_body("chat one"))
+    desktop.dispatch(path, desktop_body("chat one"))
+    assert len(made) == 1, "one chat keeps one connection"
+    assert made[0].paths == [path, path]
+    desktop.dispatch(path, desktop_body("chat two"))
+    assert len(made) == 2, "a different chat gets its own slot conversation"
+    assert made[0].closed.is_set(), "the previous chat's connection is released"
+    desktop.close()
+    assert made[1].closed.is_set()
+
+
+def test_desktop_answers_titling_before_any_chat(monkeypatch, tmp_path):
+    made = []
+    monkeypatch.setattr(terminal.Desktop, "_connect",
+                        lambda self: made.append(FakeSession()) or made[-1])
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    mime, payload = desktop.dispatch(
+        "/v1beta/models/gemini-3.8-flash:streamGenerateContent",
+        {"contents": [], "tools": DESKTOP_TOOLS},
+    )
+    assert mime == "text/event-stream" and terminal.AUX_TEXT in payload.decode()
+    assert made == [], "titling must not open a slot connection"
+    desktop.close()
+
+
+def test_session_ignores_a_historical_tool_result(monkeypatch, tmp_path):
+    """A stale result from an earlier turn must not complete the held call."""
+    turns = iter(["t" * 32, "u" * 32])
+    monkeypatch.setattr(terminal.secrets, "token_hex", lambda _: next(turns))
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    session.feed({"turn": "t" * 32, "call": "c" * 32, "name": "read_file", "args": {"Path": "/x"}})
+    path = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    assert "functionCall" in session.dispatch(path, desktop_body())[1].decode()
+    session.relay.stdin.seek(0)
+    session.relay.stdin.truncate()
+    # The chat moved on: an earlier pair's result is in the history, and the
+    # body ends with the user's new prompt.
+    stale = desktop_body("second question")
+    stale["contents"] = [
+        {"role": "user", "parts": [{"text": "first question"}]},
+        {"role": "model", "parts": [{"functionCall": {"name": "read_file"}}]},
+        {"role": "user", "parts": [
+            {"functionResponse": {"name": "read_file", "response": {"output": "old"}}}]},
+        {"role": "user", "parts": [{"text": "second question"}]},
+    ]
+    session.feed({"turn": "t" * 32, "answer": "interrupted"})
+    session.feed({"turn": "u" * 32, "answer": "fresh answer"})
+    payload = session.dispatch(path, stale)[1].decode()
+    assert "fresh answer" in payload, "the new prompt must run"
+    assert "interrupted" not in payload, "the stale result must not answer the call"
+    sent = frames(session.relay.stdin)
+    assert {"turn": "u" * 32, "prompt": "second question"} in sent
+    assert any(f.get("call") == "c" * 32 and "error" in f for f in sent)
+
+
+def test_desktop_serves_a_continuation_while_another_chat_waits(monkeypatch, tmp_path):
+    """A chat switch must not block the running chat's own tool result."""
+    made = []
+
+    def connect(self):
+        made.append(FakeSession())
+        return made[-1]
+
+    monkeypatch.setattr(terminal.Desktop, "_connect", connect)
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    desktop.dispatch(path, desktop_body("chat one"))
+    first = made[0]
+    first.turn_open = "t" * 32
+    waiter = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat two")))
+    waiter.start()
+    time.sleep(0.4)
+    assert len(made) == 1, "the switch waits for the running turn"
+    desktop.dispatch(path, desktop_body("chat one",
+                                        {"name": "read_file", "response": {"output": "ok"}}))
+    assert len(first.paths) == 2, "the continuation reached the bound conversation"
+    first.turn_open = None
+    waiter.join(5)
+    assert not waiter.is_alive() and len(made) == 2, "the waiting chat rebinds afterwards"
+    desktop.close()
+
+
+class SlowSession(FakeSession):
+    def __init__(self):
+        super().__init__()
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def dispatch(self, path, body):
+        self.paths.append(path)
+        self.entered.set()
+        self.release.wait(5)
+        return terminal.sse("")
+
+
+def test_desktop_releases_a_failed_connection_before_reconnecting(monkeypatch, tmp_path):
+    made = []
+    monkeypatch.setattr(terminal.Desktop, "_connect",
+                        lambda self: made.append(FakeSession()) or made[-1])
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "v1beta/models/gemini:streamGenerateContent"
+    desktop.dispatch(path, desktop_body("chat one"))
+    first = made[0]
+    first.closed.set()  # the slot reported a fatal error
+    desktop.dispatch(path, desktop_body("chat one"))
+    assert len(made) == 2, "a failed session must not hold the slot"
+    assert first.relay.stdin.closed, "the failed transport was released"
+    desktop.close()
+
+
+def test_desktop_waits_for_an_admitted_request(monkeypatch, tmp_path):
+    made = []
+    monkeypatch.setattr(terminal.Desktop, "_connect",
+                        lambda self: made.append(SlowSession()) or made[-1])
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "v1beta/models/gemini:streamGenerateContent"
+    first = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat one")))
+    first.start()
+    assert made[0].entered.wait(5)
+    second = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat two")))
+    second.start()
+    time.sleep(0.4)
+    assert len(made) == 1, "an admitted request keeps its conversation"
+    assert not made[0].closed.is_set()
+    made[0].release.set()
+    first.join(5)
+    second.join(5)
+    assert len(made) == 2, "the waiting chat rebinds once the request finishes"
+    desktop.close()
+
+
+def test_desktop_refuses_requests_after_it_is_closed(monkeypatch, tmp_path):
+    made = []
+    monkeypatch.setattr(terminal.Desktop, "_connect",
+                        lambda self: made.append(FakeSession()) or made[-1])
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "v1beta/models/gemini:streamGenerateContent"
+    desktop.dispatch(path, desktop_body("chat one"))
+    desktop.close()
+    with pytest.raises(RuntimeError):
+        desktop.dispatch(path, desktop_body("chat one"))
+    assert len(made) == 1, "a closed session must not reconnect"
+
+
+def test_desktop_retries_a_transient_refusal(monkeypatch, tmp_path):
+    """The slot releases its previous worker a moment after the transport closes."""
+    attempts = []
+
+    def connect(self):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise EOFError("slot connection refused while the worker exits")
+        return FakeSession()
+
+    monkeypatch.setattr(terminal.Desktop, "_connect", connect)
+    monkeypatch.setattr(terminal.time, "sleep", lambda _: None)
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    assert isinstance(desktop._reconnect(), FakeSession)
+    assert len(attempts) == 2
+    desktop.close()
+
+
+def test_handshake_reads_a_ready_frame():
+    read_end, write_end = os.pipe()
+    with os.fdopen(write_end, "wb", buffering=0) as writer:
+        terminal.frame(writer, {"ready": "ccfleet-native-v1"})
+    with os.fdopen(read_end, "rb") as stream:
+        assert terminal.handshake(stream) == {"ready": "ccfleet-native-v1"}
+
+
+def test_handshake_gives_up_on_a_silent_relay():
+    read_end, write_end = os.pipe()
+    try:
+        with os.fdopen(read_end, "rb") as stream:
+            started = time.monotonic()
+            with pytest.raises(ValueError):
+                terminal.handshake(stream, timeout=0.3)
+            assert time.monotonic() - started < 5
+    finally:
+        os.close(write_end)
+
+
+def test_handshake_stops_when_the_desktop_closes():
+    read_end, write_end = os.pipe()
+    try:
+        with os.fdopen(read_end, "rb") as stream:
+            with pytest.raises(ValueError):
+                terminal.handshake(stream, lambda: True, timeout=5)
+    finally:
+        os.close(write_end)
+
+
+def test_handshake_gives_up_on_a_partial_frame():
+    read_end, write_end = os.pipe()
+    try:
+        os.write(write_end, b"\x00")  # one byte of the header, then the relay stalls
+        with os.fdopen(read_end, "rb") as stream:
+            started = time.monotonic()
+            with pytest.raises(ValueError):
+                terminal.handshake(stream, timeout=0.3)
+            assert time.monotonic() - started < 5
+    finally:
+        os.close(write_end)
+
+
+def test_desktop_close_is_not_blocked_by_a_connection(monkeypatch, tmp_path):
+    started = threading.Event()
+    outcome = []
+
+    def connect(self):
+        started.set()
+        while not self.stopped:
+            time.sleep(0.05)
+        raise ValueError("the desktop session is closed")
+
+    monkeypatch.setattr(terminal.Desktop, "_connect", connect)
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+
+    def attempt():
+        try:
+            desktop.dispatch("v1beta/models/gemini:streamGenerateContent",
+                             desktop_body("chat one"))
+        except Exception as exc:  # noqa: BLE001 - the type is what the test checks
+            outcome.append(type(exc).__name__)
+
+    worker = threading.Thread(target=attempt)
+    worker.start()
+    assert started.wait(5)
+    desktop.close()          # must not wait for the connection lock
+    worker.join(5)
+    assert not worker.is_alive()
+    assert outcome == ["RuntimeError"]
+
+
+def test_desktop_opens_one_connection_for_overlapping_requests(monkeypatch, tmp_path):
+    """Two requests at once must not both dial the slot: it admits one session."""
+    made = []
+    entered = threading.Event()
+    release = threading.Event()
+
+    def connect(self):
+        entered.set()
+        release.wait(5)
+        made.append(FakeSession())
+        return made[-1]
+
+    monkeypatch.setattr(terminal.Desktop, "_connect", connect)
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "v1beta/models/gemini:streamGenerateContent"
+    results = []
+
+    def attempt():
+        try:
+            desktop.dispatch(path, desktop_body("chat one"))
+            results.append("served")
+        except Exception as exc:  # noqa: BLE001 - the test records the outcome
+            results.append(type(exc).__name__)
+
+    first = threading.Thread(target=attempt)
+    second = threading.Thread(target=attempt)
+    first.start()
+    assert entered.wait(5)
+    second.start()
+    time.sleep(0.3)
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert results == ["served", "served"], "both requests get the one conversation"
+    assert len(made) == 1
+    desktop.close()
+
+
+def test_session_close_does_not_wait_for_a_stalled_writer(tmp_path):
+    """A relay that stops reading must not be able to block teardown."""
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    held = threading.Event()
+
+    def stall():
+        with session.send_lock:
+            held.set()
+            time.sleep(3)
+
+    worker = threading.Thread(target=stall, daemon=True)
+    worker.start()
+    assert held.wait(5)
+    started = time.monotonic()
+    session.close()
+    assert time.monotonic() - started < terminal.CLOSE_WAIT + 1.5
+    assert session.closed.is_set()
+
+
+def test_drop_releases_a_relay_that_stops_reading(tmp_path):
+    """Pipe backpressure must not be able to hold teardown or the slot."""
+    proc = subprocess.Popen(["/bin/sleep", "30"], stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+    desktop = terminal.Desktop(["unused"], tmp_path, tmp_path)
+    desktop.session = terminal.Session(proc, tmp_path, tmp_path, pump=False)
+    desktop.key = "chat one"
+
+    def write():
+        with contextlib.suppress(OSError, ValueError, EOFError):
+            for _ in range(64):
+                terminal.frame(proc.stdin, {"pad": "x" * 65536})
+
+    writer = threading.Thread(target=write, daemon=True)
+    writer.start()
+    time.sleep(0.3)          # let the writer block on a full pipe
+    started = time.monotonic()
+    desktop._drop()
+    assert time.monotonic() - started < 10, "teardown must not wait on the pipe"
+    assert proc.poll() is not None, "the relay is terminated"
+    assert desktop.session is None
