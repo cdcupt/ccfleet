@@ -185,3 +185,21 @@ def test_all_projects_home_grant_uses_one_local_setup(language, term):
     assert "ccfleet update\ncd ~\nccfleet gemini --full-access" in Document(html).pre_codes
     assert all(v in normalized(t3.text) for v in ("0.2.24", "/workspace ~/code/app", term,
                                                    "Orca", "Herdr", "--revoke-full-access"))
+
+
+@pytest.mark.parametrize("language,anchor", [("en", "gemini-desktop"), ("zh", "gemini-desktop-zh")])
+def test_desktop_session_limits_are_reachable_from_guide_and_gemini_settings(language, anchor):
+    from ccfleetd import gemini_setup_ui, reference_docs
+
+    library = "/docs/library/docs/public-gateway.html"
+    policy = "/docs/library/docs/compliance.html#gemini-subscription"
+    pairing = {"devices": [], "enrollment_id": None, "pending_count": 0}
+    settings = gemini_setup_ui.workspace_panel("fixture", True, pairing, "fixture-slot")
+    guide = customer_docs.guide(Config())
+    for page, route in ((settings, "/account/gemini"), (guide, "/docs/guide")):
+        html = bilingual.project_html(page, language, route)
+        assert any(href.endswith(library + "#" + anchor) for href in Document(html).links)
+    source = reference_docs.load_document("docs/public-gateway.html").decode()
+    doc = Document(bilingual.project_html(source, language, library))
+    assert anchor in doc.ids and "ccfleet gemini --desktop" in doc.codes
+    assert policy in doc.links  # The English-only reference uses the canonical URL.

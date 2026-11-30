@@ -490,6 +490,12 @@ def workspace_panel(csrf, ready, pairing, slot_id):
                  '若要使用原生终端，可运行 <code>ccfleet gemini</code>（加 <code>--review</code> '
                  '可逐次审批本次会话的本地工具，加 <code>--editor</code> '
                  '可切回工作区会话模式）。</p>')
+            + bi('<p>For Google’s desktop app, see the '
+                 '<a href="/docs/library/docs/public-gateway.html#gemini-desktop">'
+                 'Antigravity Desktop guide and session limits</a>.</p>',
+                 '<p>如需使用 Google 的桌面应用，请查看'
+                 '<a href="/docs/library/docs/public-gateway.html#gemini-desktop-zh">'
+                 'Antigravity 桌面使用说明和会话限制</a>。</p>')
             + pending + pairing_help()
             + workspace_devices(csrf, slot_id, pairing)
             + '<details class="gm-disconnect"><summary>'

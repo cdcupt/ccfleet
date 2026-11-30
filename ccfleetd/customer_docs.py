@@ -1703,6 +1703,16 @@ def _agent_app_guide() -> str:
             '可切回工作区会话模式。T3 Code 使用 <code>ccfleet gemini --acp</code>；可'
             '<a href="#gemini-project-access">启用跨项目命令</a>。</p>',
         )
+        + bi('<p>CLI 0.2.39 introduced <code>ccfleet gemini --desktop</code> for Google’s '
+             'Antigravity desktop window. Open the project locally. Review the '
+             '<a href="/docs/library/docs/public-gateway.html#gemini-desktop">desktop session '
+             'limits</a> and <a href="/docs/library/docs/compliance.html#gemini-subscription">'
+             'subscription terms</a> before using it.</p>',
+             '<p>CLI 0.2.39 新增了 <code>ccfleet gemini --desktop</code>，可启动 Google 的 '
+             'Antigravity 桌面窗口。在本机打开项目。使用前请查看'
+             '<a href="/docs/library/docs/public-gateway.html#gemini-desktop-zh">桌面会话限制</a>'
+             '和<a href="/docs/library/docs/compliance.html#gemini-subscription">'
+             '订阅条款</a>。</p>')
         + bi('<p>For a fixed-slot Claude launcher, finish <a href="#setup">Fleet setup</a>, '
              'select a Claude-backed slot and keep original Claude Code installed. The launcher '
              'works with Fleet 0.2.9 or later on macOS and Linux.</p>',
