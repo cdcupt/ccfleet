@@ -89,6 +89,9 @@ RECONNECT_WAIT = 3.5
 # A paired slot answers with its ready frame at once; a silent relay must not be
 # able to block a connection forever.
 HANDSHAKE_WAIT = 10.0
+# How long a closing session waits for a stalled writer before the transport is
+# terminated underneath it.
+CLOSE_WAIT = 1.0
 
 
 def require(condition: Any, message: str) -> None:
@@ -462,8 +465,18 @@ class Session:
             frame(self.relay.stdin, message)
 
     def close(self) -> None:
-        with contextlib.suppress(OSError, ValueError, EOFError):
-            self.send({"bye": True})
+        """Close the session without waiting on a transport whose write is stalled.
+
+        A relay that stops reading leaves a writer holding ``send_lock``; the
+        goodbye is therefore attempted only briefly, so teardown can still reach
+        the process itself.
+        """
+        if self.send_lock.acquire(timeout=CLOSE_WAIT):
+            try:
+                with contextlib.suppress(OSError, ValueError, EOFError):
+                    frame(self.relay.stdin, {"bye": True})
+            finally:
+                self.send_lock.release()
         with contextlib.suppress(OSError):
             self.relay.stdin.close()
         self.closed.set()
@@ -999,8 +1012,12 @@ class Desktop:
         self.key = ""
         if session is not None:
             relay = session.relay
-            session.close()
-            terminate(relay)
+            try:
+                session.close()
+            finally:
+                # Whatever the goodbye did, the transport is released so the slot
+                # can admit the next conversation.
+                terminate(relay)
 
     def _idle(self, session: Session) -> bool:
         """Called under the binding lock: no turn, no tool call, no admitted request."""

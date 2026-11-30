@@ -1053,3 +1053,22 @@ def test_desktop_opens_one_connection_for_overlapping_requests(monkeypatch, tmp_
     assert results == ["served", "served"], "both requests get the one conversation"
     assert len(made) == 1
     desktop.close()
+
+
+def test_session_close_does_not_wait_for_a_stalled_writer(tmp_path):
+    """A relay that stops reading must not be able to block teardown."""
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    held = threading.Event()
+
+    def stall():
+        with session.send_lock:
+            held.set()
+            time.sleep(3)
+
+    worker = threading.Thread(target=stall, daemon=True)
+    worker.start()
+    assert held.wait(5)
+    started = time.monotonic()
+    session.close()
+    assert time.monotonic() - started < terminal.CLOSE_WAIT + 1.5
+    assert session.closed.is_set()
