@@ -5,6 +5,7 @@ import io
 import json
 import os
 import runpy
+import subprocess
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -1072,3 +1073,27 @@ def test_session_close_does_not_wait_for_a_stalled_writer(tmp_path):
     session.close()
     assert time.monotonic() - started < terminal.CLOSE_WAIT + 1.5
     assert session.closed.is_set()
+
+
+def test_drop_releases_a_relay_that_stops_reading(tmp_path):
+    """Pipe backpressure must not be able to hold teardown or the slot."""
+    proc = subprocess.Popen(["/bin/sleep", "30"], stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+    desktop = terminal.Desktop(["unused"], tmp_path, tmp_path)
+    desktop.session = terminal.Session(proc, tmp_path, tmp_path, pump=False)
+    desktop.key = "chat one"
+
+    def write():
+        with contextlib.suppress(OSError, ValueError, EOFError):
+            for _ in range(64):
+                terminal.frame(proc.stdin, {"pad": "x" * 65536})
+
+    writer = threading.Thread(target=write, daemon=True)
+    writer.start()
+    time.sleep(0.3)          # let the writer block on a full pipe
+    started = time.monotonic()
+    desktop._drop()
+    assert time.monotonic() - started < 10, "teardown must not wait on the pipe"
+    assert proc.poll() is not None, "the relay is terminated"
+    assert desktop.session is None

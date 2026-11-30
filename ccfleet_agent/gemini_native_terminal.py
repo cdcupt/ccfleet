@@ -925,11 +925,17 @@ def terminate(proc: Any) -> None:
     if proc.poll() is None:
         with contextlib.suppress(OSError):
             os.killpg(proc.pid, signal.SIGTERM)
+        if proc.poll() is None:
+            # Not a group leader: signal the process itself.
+            with contextlib.suppress(OSError):
+                proc.terminate()
         try:
             proc.wait(timeout=3)
         except subprocess.TimeoutExpired:
             with contextlib.suppress(OSError):
                 os.killpg(proc.pid, signal.SIGKILL)
+            with contextlib.suppress(OSError):
+                proc.kill()
             proc.wait()
     for stream in (proc.stdin, proc.stdout):
         if stream is not None:
@@ -1010,14 +1016,17 @@ class Desktop:
     def _drop(self) -> None:
         session, self.session = self.session, None
         self.key = ""
-        if session is not None:
-            relay = session.relay
-            try:
-                session.close()
-            finally:
-                # Whatever the goodbye did, the transport is released so the slot
-                # can admit the next conversation.
-                terminate(relay)
+        if session is None:
+            return
+        relay = session.relay
+        # A relay that stopped reading leaves writers blocked inside the pipe, so
+        # the goodbye is attempted on its own thread and the process is signalled
+        # regardless: only that releases the writers and the slot.
+        closer = threading.Thread(target=session.close, daemon=True)
+        closer.start()
+        closer.join(CLOSE_WAIT)
+        terminate(relay)
+        closer.join(1.0)
 
     def _idle(self, session: Session) -> bool:
         """Called under the binding lock: no turn, no tool call, no admitted request."""
