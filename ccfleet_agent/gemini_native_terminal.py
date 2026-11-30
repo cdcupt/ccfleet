@@ -79,6 +79,9 @@ DESKTOP_IDENTITY = (
     'certificate leaf[subject.OU] = "EQHXZ8M8AV"'
 )
 DESKTOP_MODEL = "gemini-3.8-flash"
+# One slot conversation at a time: switching chats waits this long for the
+# previous chat's turn before its connection is replaced.
+SWITCH_WAIT = 600.0
 
 
 def require(condition: Any, message: str) -> None:
@@ -572,12 +575,14 @@ class Session:
         if cached is not None and time.time() - cached[0] < REPLAY_AGE:
             return cached[1]
         tools = select_tools(decls)
-        require(tools, "the client Antigravity CLI did not declare the expected tools")
-        self.declared = decls
+        require(tools, "the connecting client did not declare the expected tools")
+        # Validation and argument completion must read the same normalized schemas
+        # the slot was given, not the raw declarations.
+        self.declared = tools
         with self.state_lock:
             pending = dict(self.pending) if self.pending else None
         responses = function_responses(body)
-        if pending and responses and continues(pending, responses[-1]):
+        if pending and responses and is_continuation(body) and continues(pending, responses[-1]):
             outcome = responses[-1].get("response")
             require(isinstance(outcome, dict), "invalid tool result")
             turn = pending["turn"]
@@ -861,12 +866,135 @@ def desktop_environment(profile: Path, scratch: Path, url: str, key: str) -> dic
     return env
 
 
+def terminate(proc: Any) -> None:
+    """Stop a grouped child and reap it."""
+    if proc.poll() is None:
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(OSError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+    for stream in (proc.stdin, proc.stdout):
+        if stream is not None:
+            with contextlib.suppress(OSError):
+                stream.close()
+
+
+def conversation_key(body: dict) -> str:
+    """Which desktop chat sent this request.
+
+    The app sends a chat's whole history every turn, so its opening user message
+    identifies the chat. An auxiliary request carries no user turn and returns "".
+    """
+    for content in body.get("contents", []):
+        if content.get("role") != "user":
+            continue
+        for part in content.get("parts", []):
+            text = part.get("text")
+            if isinstance(text, str) and text.strip():
+                return hashlib.sha256(text.strip().encode()).hexdigest()[:32]
+    return ""
+
+
+class Desktop:
+    """Serve the desktop app from the slot's single conversation at a time.
+
+    A paired Mac admits one native conversation at a time, and the app can keep
+    several chats open. A request from a different chat rebinds the connection,
+    so each chat keeps its own remote conversation instead of answering,
+    cancelling or inheriting another chat's context.
+    """
+
+    def __init__(self, command: list, profile: Path, project: Path) -> None:
+        self.command = command
+        self.profile = profile
+        self.project = project
+        self.session: Optional[Session] = None
+        self.key = ""
+        self.binding = threading.Lock()
+        self.reported = False
+
+    def _connect(self) -> Session:
+        relay = subprocess.Popen(
+            self.command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            cwd="/",
+            start_new_session=True,
+        )
+        try:
+            ready = receive(relay.stdout)
+            require(
+                ready.get("ready") == "ccfleet-native-v1",
+                "the paired slot does not offer the native terminal",
+            )
+        except BaseException:
+            terminate(relay)
+            raise
+        return Session(relay, self.project, self.profile)
+
+    def _drop(self) -> None:
+        session, self.session = self.session, None
+        self.key = ""
+        if session is not None:
+            relay = session.relay
+            session.close()
+            terminate(relay)
+
+    def _idle(self, session: Session) -> None:
+        """Let the previous chat finish before its connection is replaced."""
+        deadline = time.monotonic() + SWITCH_WAIT
+        while time.monotonic() < deadline and not session.closed.is_set():
+            with session.state_lock:
+                busy = session.turn_open is not None or session.pending is not None
+            if not busy:
+                return
+            time.sleep(0.2)
+
+    def _bound(self, key: str) -> Session:
+        if self.session is not None and not self.session.closed.is_set() and key == self.key:
+            return self.session
+        if self.session is not None:
+            self._idle(self.session)
+            self._drop()
+        self.session = self._connect()
+        self.key = key
+        return self.session
+
+    def dispatch(self, path: str, body: dict) -> tuple:
+        key = conversation_key(body)
+        if not key and self.session is None:
+            # Titling arrives before any chat and needs no connection of its own.
+            require(ROUTE.fullmatch(path), "invalid model route")
+            return sse({"text": AUX_TEXT})
+        with self.binding:
+            return self._bound(key or self.key).dispatch(path, body)
+
+    def failure(self) -> Optional[str]:
+        """A connection that dropped while the app was still open, reported once."""
+        with self.binding:
+            session = self.session
+            if session is not None and session.closed.is_set() and not self.reported:
+                self.reported = True
+                return session.failure or "the slot connection closed"
+        return None
+
+    def close(self) -> None:
+        with self.binding:
+            self._drop()
+
+
 def run_desktop(app: Any, command: list, profile: Optional[Path] = None) -> int:
     """Client role: Google's Antigravity desktop chat, model turns on the slot.
 
     The app runs against a Fleet profile in its own window. Every model turn goes
     to the paired slot, which holds the account; the app's own tools read and edit
-    files on this Mac under its permission prompts.
+    files on this Mac under its permission prompts. Each chat in the app gets its
+    own slot conversation.
     """
     app = Path(app).resolve(strict=True)
     require(
@@ -880,52 +1008,38 @@ def run_desktop(app: Any, command: list, profile: Optional[Path] = None) -> int:
     profile = Path(profile) if profile else desktop_profile()
     profile.mkdir(parents=True, mode=0o700, exist_ok=True)
     os.chmod(profile, 0o700)
-    project = Path.home()
-    with child(
-        command,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        cwd="/",
-        start_new_session=True,
-    ) as relay:
-        ready = receive(relay.stdout)
-        require(
-            ready.get("ready") == "ccfleet-native-v1",
-            "the paired slot does not offer the native terminal",
-        )
-        session = Session(relay, project, profile)
-        lost = False
-        try:
-            with endpoint(session.dispatch) as (url, key), tempfile.TemporaryDirectory(
-                prefix="ccfleet-desktop-client-", dir="/private/tmp"
-            ) as scratch:
-                env = desktop_environment(profile, Path(scratch), url, key)
-                print(
-                    "CCFleet Antigravity desktop: model turns run on your paired slot, and "
-                    "Google's app keeps the files on this Mac. Ask in the app window.",
-                    flush=True,
-                )
-                with child(
-                    [
-                        str(app / "Contents/MacOS/Antigravity"),
-                        "--user-data-dir=" + str(profile / "ui"),
-                    ],
-                    cwd=str(profile),
-                    env=env,
-                ) as gui:
-                    while gui.poll() is None:
-                        if session.closed.is_set():
-                            print(
-                                "\nThe paired slot connection was lost: "
-                                f"{session.failure or 'no reason was reported'}",
-                                file=sys.stderr,
-                            )
-                            lost = True
-                            break
-                        time.sleep(0.2)
-        finally:
-            session.close()
+    desktop = Desktop(command, profile, Path.home())
+    lost = False
+    try:
+        with endpoint(desktop.dispatch) as (url, key), tempfile.TemporaryDirectory(
+            prefix="ccfleet-desktop-client-", dir="/private/tmp"
+        ) as scratch:
+            env = desktop_environment(profile, Path(scratch), url, key)
+            print(
+                "CCFleet Antigravity desktop: model turns run on your paired slot, and "
+                "Google's app keeps the files on this Mac. Ask in the app window.",
+                flush=True,
+            )
+            with child(
+                [
+                    str(app / "Contents/MacOS/Antigravity"),
+                    "--user-data-dir=" + str(profile / "ui"),
+                ],
+                cwd=str(profile),
+                env=env,
+            ) as gui:
+                while gui.poll() is None:
+                    problem = desktop.failure()
+                    if problem is not None:
+                        # One chat's link may drop without ending the app session.
+                        print(
+                            f"\nA paired slot connection was lost: {problem}",
+                            file=sys.stderr,
+                        )
+                        lost = True
+                    time.sleep(0.2)
+    finally:
+        desktop.close()
     return 2 if lost else 0
 
 

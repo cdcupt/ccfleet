@@ -4,6 +4,7 @@ import http.client
 import io
 import json
 import runpy
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -706,6 +707,7 @@ def test_launcher_runs_the_desktop_app_over_the_existing_transport(tmp_path, mon
         "endpoint": "wss://ccfleet.io/api/cli/connect",
     }
     monkeypatch.setenv("CCFLEET_HOME", str(tmp_path / "config"))
+    monkeypatch.setattr("sys.platform", "darwin")
     monkeypatch.setitem(scope, "load_config", lambda: {"devices": {"test": device}, "active": "test"})
     monkeypatch.setitem(
         scope, "ssh_transport_command",
@@ -719,7 +721,9 @@ def test_launcher_runs_the_desktop_app_over_the_existing_transport(tmp_path, mon
 
     def component(name, digest, operation, slot_command):
         loaded.append((name, digest, operation, slot_command))
-        return SimpleNamespace(run_desktop=lambda app, command: calls.append((app, command)))
+        return SimpleNamespace(
+            run_desktop=lambda app, command: calls.append((app, command)) or 0
+        )
 
     monkeypatch.setitem(scope, "slot_component", component)
     args = SimpleNamespace(project=str(tmp_path), slot="", app="/Applications/Antigravity.app",
@@ -730,3 +734,104 @@ def test_launcher_runs_the_desktop_app_over_the_existing_transport(tmp_path, mon
         ("gemini_native_terminal", cli["NATIVE_TERMINAL_HASH"], "native-terminal",
          ["paired-transport", "ccfleet-gemini-release-v1"])
     ]
+
+
+class FakeProcess:
+    def __init__(self):
+        self.stdin, self.stdout = io.BytesIO(), io.BytesIO()
+
+    def poll(self):
+        return 0
+
+    def wait(self, timeout=None):
+        return 0
+
+
+class FakeSession:
+    def __init__(self):
+        self.closed = threading.Event()
+        self.failure = None
+        self.relay = FakeProcess()
+        self.paths = []
+        self.turn_open = None
+        self.pending = None
+        self.state_lock = threading.Lock()
+
+    def dispatch(self, path, body):
+        self.paths.append(path)
+        return terminal.sse({"text": "ok"})
+
+    def close(self):
+        self.closed.set()
+
+
+def test_conversation_key_separates_desktop_chats():
+    key = terminal.conversation_key(desktop_body("first chat"))
+    assert key and key == terminal.conversation_key(desktop_body("first chat"))
+    assert key != terminal.conversation_key(desktop_body("another chat"))
+    assert terminal.conversation_key({"contents": [], "tools": DESKTOP_TOOLS}) == ""
+
+
+def test_desktop_rebinds_the_connection_when_the_chat_changes(monkeypatch, tmp_path):
+    made = []
+
+    def connect(self):
+        made.append(FakeSession())
+        return made[-1]
+
+    monkeypatch.setattr(terminal.Desktop, "_connect", connect)
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    desktop.dispatch(path, desktop_body("chat one"))
+    desktop.dispatch(path, desktop_body("chat one"))
+    assert len(made) == 1, "one chat keeps one connection"
+    assert made[0].paths == [path, path]
+    desktop.dispatch(path, desktop_body("chat two"))
+    assert len(made) == 2, "a different chat gets its own slot conversation"
+    assert made[0].closed.is_set(), "the previous chat's connection is released"
+    desktop.close()
+    assert made[1].closed.is_set()
+
+
+def test_desktop_answers_titling_before_any_chat(monkeypatch, tmp_path):
+    made = []
+    monkeypatch.setattr(terminal.Desktop, "_connect",
+                        lambda self: made.append(FakeSession()) or made[-1])
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    mime, payload = desktop.dispatch(
+        "/v1beta/models/gemini-3.8-flash:streamGenerateContent",
+        {"contents": [], "tools": DESKTOP_TOOLS},
+    )
+    assert mime == "text/event-stream" and terminal.AUX_TEXT in payload.decode()
+    assert made == [], "titling must not open a slot connection"
+    desktop.close()
+
+
+def test_session_ignores_a_historical_tool_result(monkeypatch, tmp_path):
+    """A stale result from an earlier turn must not complete the held call."""
+    turns = iter(["t" * 32, "u" * 32])
+    monkeypatch.setattr(terminal.secrets, "token_hex", lambda _: next(turns))
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    session.feed({"turn": "t" * 32, "call": "c" * 32, "name": "read_file", "args": {"Path": "/x"}})
+    path = "/v1beta/models/gemini-3.8-flash:streamGenerateContent"
+    assert "functionCall" in session.dispatch(path, desktop_body())[1].decode()
+    session.relay.stdin.seek(0)
+    session.relay.stdin.truncate()
+    # The chat moved on: an earlier pair's result is in the history, and the
+    # body ends with the user's new prompt.
+    stale = desktop_body("second question")
+    stale["contents"] = [
+        {"role": "user", "parts": [{"text": "first question"}]},
+        {"role": "model", "parts": [{"functionCall": {"name": "read_file"}}]},
+        {"role": "user", "parts": [
+            {"functionResponse": {"name": "read_file", "response": {"output": "old"}}}]},
+        {"role": "user", "parts": [{"text": "second question"}]},
+    ]
+    session.feed({"turn": "t" * 32, "answer": "interrupted"})
+    session.feed({"turn": "u" * 32, "answer": "fresh answer"})
+    payload = session.dispatch(path, stale)[1].decode()
+    assert "fresh answer" in payload, "the new prompt must run"
+    assert "interrupted" not in payload, "the stale result must not answer the call"
+    sent = frames(session.relay.stdin)
+    assert {"turn": "u" * 32, "prompt": "second question"} in sent
+    assert any(f.get("call") == "c" * 32 and "error" in f for f in sent)
