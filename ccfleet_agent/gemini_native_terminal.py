@@ -874,16 +874,37 @@ def desktop_environment(profile: Path, scratch: Path, url: str, key: str) -> dic
 
 
 def handshake(stream: Any, stopped: Any = None, timeout: float = HANDSHAKE_WAIT) -> dict:
-    """Read the slot's ready frame without waiting forever for a silent relay."""
+    """Read the slot's ready frame, bounded at every step.
+
+    A relay that sends part of a frame and stalls must not be able to hold a
+    connection open, so the deadline and the cancellation check cover the whole
+    frame, not just the first readable byte.
+    """
     deadline = time.monotonic() + timeout
-    while True:
-        if stopped is not None and stopped():
-            raise ValueError("the desktop session is closed")
-        remaining = deadline - time.monotonic()
-        require(remaining > 0, "the paired slot did not answer")
-        ready, _, _ = select.select([stream], [], [], min(1.0, remaining))
-        if ready:
-            return receive(stream)
+
+    def filled(count: int) -> bytes:
+        data = bytearray()
+        while len(data) < count:
+            if stopped is not None and stopped():
+                raise ValueError("the desktop session is closed")
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, "the paired slot did not answer")
+            readable, _, _ = select.select([stream], [], [], min(1.0, remaining))
+            if not readable:
+                continue
+            # Return what has arrived instead of blocking for the whole count.
+            chunk = (stream.read1(count - len(data)) if hasattr(stream, "read1")
+                     else os.read(stream.fileno(), count - len(data)))
+            if not chunk:
+                raise EOFError("slot connection closed")
+            data.extend(chunk)
+        return bytes(data)
+
+    size = int.from_bytes(filled(4), "big")
+    require(0 < size <= LIMIT, "invalid frame size")
+    data = json.loads(filled(size))
+    require(isinstance(data, dict), "invalid frame")
+    return data
 
 
 def terminate(proc: Any) -> None:
@@ -963,10 +984,12 @@ class Desktop:
         """Open a replacement, giving the slot time to release the previous worker."""
         deadline = time.monotonic() + RECONNECT_WAIT
         while True:
+            if self.stopped:
+                raise RuntimeError("the desktop session is closed")
             try:
                 return self._connect()
             except (OSError, EOFError, ValueError):
-                if time.monotonic() > deadline:
+                if self.stopped or time.monotonic() > deadline:
                     raise
                 time.sleep(0.5)
 
@@ -994,6 +1017,7 @@ class Desktop:
         """
         deadline = time.monotonic() + SWITCH_WAIT
         while True:
+            wait = False
             with self.binding:
                 if self.stopped:
                     raise RuntimeError("the desktop session is closed")
@@ -1003,21 +1027,39 @@ class Desktop:
                     # released, so a retry would be refused as already in use.
                     self._drop()
                     session = None
-                if session is None:
-                    self.session = self._reconnect()
-                    self.key = key
-                    self.inflight += 1
-                    return self.session
-                if key == self.key:
+                if session is not None and key == self.key:
                     self.inflight += 1
                     return session
-                if self._idle(session) or time.monotonic() > deadline:
+                if session is not None and not self._idle(session) \
+                        and time.monotonic() <= deadline:
+                    wait = True          # this chat has to finish first
+                elif session is not None:
                     self._drop()
-                    self.session = self._reconnect()
-                    self.key = key
+            if wait:
+                time.sleep(0.2)
+                continue
+            # Connect without the lock: closing the session must not wait for a
+            # connection that is still starting.
+            try:
+                fresh = self._reconnect()
+            except (OSError, EOFError, ValueError) as exc:
+                if self.stopped:
+                    raise RuntimeError("the desktop session is closed") from exc
+                raise
+            with self.binding:
+                if self.stopped:
+                    terminate(fresh.relay)
+                    raise RuntimeError("the desktop session is closed")
+                existing = self.session
+                if existing is not None and not existing.closed.is_set() and self.key == key:
+                    terminate(fresh.relay)
                     self.inflight += 1
-                    return self.session
-            time.sleep(0.2)
+                    return existing
+                self._drop()
+                self.session = fresh
+                self.key = key
+                self.inflight += 1
+                return fresh
 
     def dispatch(self, path: str, body: dict) -> tuple:
         key = conversation_key(body)

@@ -973,3 +973,45 @@ def test_handshake_stops_when_the_desktop_closes():
                 terminal.handshake(stream, lambda: True, timeout=5)
     finally:
         os.close(write_end)
+
+
+def test_handshake_gives_up_on_a_partial_frame():
+    read_end, write_end = os.pipe()
+    try:
+        os.write(write_end, b"\x00")  # one byte of the header, then the relay stalls
+        with os.fdopen(read_end, "rb") as stream:
+            started = time.monotonic()
+            with pytest.raises(ValueError):
+                terminal.handshake(stream, timeout=0.3)
+            assert time.monotonic() - started < 5
+    finally:
+        os.close(write_end)
+
+
+def test_desktop_close_is_not_blocked_by_a_connection(monkeypatch, tmp_path):
+    started = threading.Event()
+    outcome = []
+
+    def connect(self):
+        started.set()
+        while not self.stopped:
+            time.sleep(0.05)
+        raise ValueError("the desktop session is closed")
+
+    monkeypatch.setattr(terminal.Desktop, "_connect", connect)
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+
+    def attempt():
+        try:
+            desktop.dispatch("v1beta/models/gemini:streamGenerateContent",
+                             desktop_body("chat one"))
+        except Exception as exc:  # noqa: BLE001 - the type is what the test checks
+            outcome.append(type(exc).__name__)
+
+    worker = threading.Thread(target=attempt)
+    worker.start()
+    assert started.wait(5)
+    desktop.close()          # must not wait for the connection lock
+    worker.join(5)
+    assert not worker.is_alive()
+    assert outcome == ["RuntimeError"]
