@@ -82,6 +82,9 @@ DESKTOP_MODEL = "gemini-3.8-flash"
 # One slot conversation at a time: switching chats waits this long for the
 # previous chat's turn before its connection is replaced.
 SWITCH_WAIT = 600.0
+# The slot allows three seconds for a worker to exit after its transport closes,
+# so a replacement connection may be refused for that long.
+RECONNECT_WAIT = 3.5
 
 
 def require(condition: Any, message: str) -> None:
@@ -917,6 +920,7 @@ class Desktop:
         self.binding = threading.Lock()
         self.inflight = 0
         self.reported = False
+        self.stopped = False
 
     def _connect(self) -> Session:
         relay = subprocess.Popen(
@@ -937,6 +941,17 @@ class Desktop:
             terminate(relay)
             raise
         return Session(relay, self.project, self.profile)
+
+    def _reconnect(self) -> Session:
+        """Open a replacement, giving the slot time to release the previous worker."""
+        deadline = time.monotonic() + RECONNECT_WAIT
+        while True:
+            try:
+                return self._connect()
+            except (OSError, EOFError, ValueError):
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(0.5)
 
     def _drop(self) -> None:
         session, self.session = self.session, None
@@ -963,6 +978,8 @@ class Desktop:
         deadline = time.monotonic() + SWITCH_WAIT
         while True:
             with self.binding:
+                if self.stopped:
+                    raise RuntimeError("the desktop session is closed")
                 session = self.session
                 if session is not None and session.closed.is_set():
                     # A failed session still holds the slot until its transport is
@@ -970,7 +987,7 @@ class Desktop:
                     self._drop()
                     session = None
                 if session is None:
-                    self.session = self._connect()
+                    self.session = self._reconnect()
                     self.key = key
                     self.inflight += 1
                     return self.session
@@ -979,7 +996,7 @@ class Desktop:
                     return session
                 if self._idle(session) or time.monotonic() > deadline:
                     self._drop()
-                    self.session = self._connect()
+                    self.session = self._reconnect()
                     self.key = key
                     self.inflight += 1
                     return self.session
@@ -1023,7 +1040,9 @@ class Desktop:
         return None
 
     def close(self) -> None:
+        """End the session; a waiting request is refused instead of reconnecting."""
         with self.binding:
+            self.stopped = True
             self._drop()
 
 

@@ -911,3 +911,34 @@ def test_desktop_waits_for_an_admitted_request(monkeypatch, tmp_path):
     second.join(5)
     assert len(made) == 2, "the waiting chat rebinds once the request finishes"
     desktop.close()
+
+
+def test_desktop_refuses_requests_after_it_is_closed(monkeypatch, tmp_path):
+    made = []
+    monkeypatch.setattr(terminal.Desktop, "_connect",
+                        lambda self: made.append(FakeSession()) or made[-1])
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    path = "v1beta/models/gemini:streamGenerateContent"
+    desktop.dispatch(path, desktop_body("chat one"))
+    desktop.close()
+    with pytest.raises(RuntimeError):
+        desktop.dispatch(path, desktop_body("chat one"))
+    assert len(made) == 1, "a closed session must not reconnect"
+
+
+def test_desktop_retries_a_transient_refusal(monkeypatch, tmp_path):
+    """The slot releases its previous worker a moment after the transport closes."""
+    attempts = []
+
+    def connect(self):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise EOFError("slot connection refused while the worker exits")
+        return FakeSession()
+
+    monkeypatch.setattr(terminal.Desktop, "_connect", connect)
+    monkeypatch.setattr(terminal.time, "sleep", lambda _: None)
+    desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
+    assert isinstance(desktop._reconnect(), FakeSession)
+    assert len(attempts) == 2
+    desktop.close()
