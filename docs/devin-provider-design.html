@@ -1,4 +1,20 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Devin inference provider · Integration contract</title><style>body{font:16px/1.65 system-ui,sans-serif;max-width:920px;margin:40px auto;padding:0 22px;color:#17202b;background:white}h1,h2{line-height:1.2}h2{margin-top:32px}a{color:#4932c5}.notice{padding:16px 20px;background:#f4f2ff;border-left:4px solid #4932c5}code{font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}pre{padding:18px;background:#f5f5f7;white-space:pre-wrap;overflow-wrap:anywhere}.table-scroll{overflow:auto}table{border-collapse:collapse;width:100%;min-width:600px}td,th{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid #ddd}@media(max-width:600px){body{margin:24px auto}}</style></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Devin inference provider · Integration contract</title><style>
+:root{color-scheme:light;--bg:#faf9f5;--panel:#ffffff;--ink:#141413;--muted:#5c5b56;--line:#e4e2d8;--accent:#b54e2c;--accent-strong:#8f3a1e;--soft:#f0eee6;--serif:"Iowan Old Style","New York","Palatino Linotype",Georgia,"Songti SC","STSong","Noto Serif SC",serif}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#141413;--panel:#1d1c1a;--ink:#faf9f5;--muted:#b0aea5;--line:#353430;--accent:#e38b6d;--accent-strong:#f0a68b;--soft:#262522}}
+*{box-sizing:border-box}body{font:16px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:920px;margin:40px auto;padding:0 22px 56px;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+h1{font-family:var(--serif);font-size:clamp(32px,4.6vw,46px);font-weight:500;line-height:1.12;letter-spacing:-.025em}
+h2{font-family:var(--serif);font-size:26px;font-weight:500;line-height:1.25;margin-top:36px}
+a{color:var(--accent);text-underline-offset:.2em}a:hover{color:var(--accent-strong)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.notice{padding:16px 20px;background:var(--soft);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:0 10px 10px 0}
+code{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{padding:18px;background:var(--soft);border:1px solid var(--line);border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+pre code{padding:0;background:none}
+.table-scroll{overflow:auto;border:1px solid var(--line);border-radius:10px;margin:18px 0}
+table{border-collapse:collapse;width:100%;min-width:600px;background:var(--panel)}
+td,th{padding:12px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{background:var(--soft);font-size:14px}tr:last-child td{border-bottom:0}
+@media(max-width:600px){body{margin:24px auto}}
+</style></head><body>
 <p>Engineering contract · October 18, 2026</p><h1>Devin as a substitute inference provider</h1>
 <p class="notice"><strong>Native fixed-text pilot passed; customer routing remains disabled.</strong> Unchanged Claude Code 2.1.284 received a streamed <code>PONG</code> through a private localhost test relay, SSH and real Devin CLI 3000.11.92. The test completed with ACP <code>end_turn</code>, clean client exit and confirmed cleanup. Captured Messages context and tool definitions were ignored: this proves one fixed-text relay, not general coding, tool compatibility or the public Fleet endpoint. The native foundations and alternate HTTP codec remain disconnected from production; no customer Devin selector or inference route is enabled.</p>
 <p>The product requirement is <strong>official Claude Code CLI → the existing Fleet Messages endpoint → the website-selected Anthropic or Devin provider</strong>. The current candidate would run the real Devin CLI on the owner’s slot, with an internal Messages-to-ACP adapter behind that same endpoint. Preserving client-side tools and project behavior is still an unverified requirement. Separate customer agent jobs, MCP orchestration and cloud Sessions are outside this integration.</p>
