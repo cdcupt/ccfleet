@@ -34,8 +34,8 @@ animation:cf-rise .44s var(--ease) both}
 .lead strong{color:var(--ink);font-weight:620}
 
 /* The landing page: Anthropic News broadsheet proportions, warm matte framing. */
-.hero{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,.86fr);gap:56px;
-align-items:center;padding:28px 0 24px}
+.hero{position:relative;display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,.86fr);
+gap:52px;align-items:center;padding:30px 0 28px}
 .hero>div{animation:cf-rise .52s var(--ease) both}
 .eyebrow{display:inline-flex;align-items:center;font-size:12px;font-weight:650;
 letter-spacing:.06em;text-transform:uppercase;color:var(--acc);background:var(--acc-soft);
@@ -45,22 +45,22 @@ border:1px solid var(--acc-line);border-radius:var(--radius-pill);padding:4px 12
 .st-pill{font-size:12.5px;padding:4px 12px 4px 10px;text-decoration:none;white-space:nowrap;
 transition:border-color .2s var(--ease),transform .2s var(--ease)}
 .st-pill:hover{border-color:currentColor;transform:translateY(-1px)}
-.hero h1{font-family:var(--serif);font-size:clamp(38px,5vw,60px);line-height:1.06;
+.hero h1{font-family:var(--serif);font-size:clamp(38px,5vw,58px);line-height:1.06;
 letter-spacing:-.028em;font-weight:500;color:var(--ink);text-wrap:balance}
-.hero .lead{font-size:18px;margin:22px 0 30px;max-width:52ch}
-.cta-row{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 16px}
+.hero .lead{font-size:17.5px;margin:20px 0 28px;max-width:52ch}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 14px}
 .hero-demo{min-width:0;margin:0;
 animation:cf-rise .6s var(--ease) .09s both}
-.demo-card{background:var(--panel);border:1px solid var(--rule);border-radius:14px;
+.demo-card{background:var(--panel);border:1px solid var(--rule);border-radius:16px;
 overflow:hidden;box-shadow:var(--shadow);
 transition:transform .28s var(--ease),box-shadow .28s var(--ease),border-color .22s var(--ease)}
 .demo-card:hover{border-color:var(--acc-line);transform:translateY(-2px);box-shadow:var(--shadow-lg)}
 .demo-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
 padding:14px 20px;background:var(--surface-subtle);color:var(--ink);
 border-bottom:1px solid var(--rule-soft)}
-.demo-head b{font-family:var(--mono);font-size:16.5px;letter-spacing:-.01em}
-.demo-body{padding:8px 20px 20px}
-.demo-meta{font-size:13px;color:var(--muted);margin:10px 0 4px}
+.demo-head b{font-family:var(--mono);font-size:16px;letter-spacing:-.01em}
+.demo-body{padding:10px 20px 20px}
+.demo-meta{font-size:12.5px;color:var(--muted);margin:6px 0 4px}
 .demo-body .signed{margin:10px 0 4px;font-size:14.5px}
 .demo-body .rc{margin:4px 0 16px;font-size:14px}
 .demo-usage{padding:16px;border-radius:var(--radius-md);background:var(--inset);
@@ -68,21 +68,30 @@ border:1px solid var(--rule);box-shadow:inset 0 2px 0 var(--acc-brand)}
 .hero-demo figcaption{font-size:12.5px;color:var(--muted);margin:12px 4px 0;
 line-height:1.55}
 .home-trial{display:grid;grid-template-columns:auto minmax(0,1fr) auto;
-align-items:center;gap:12px 24px;margin:20px 0 0;padding:18px 22px;border:1px solid var(--rule);
-border-radius:var(--radius-md);background:var(--surface-subtle)}
-.home-trial h2{margin:0;font:500 22px/1.25 var(--serif)}
-.home-trial p{margin:0;max-width:68ch;color:var(--muted);font-size:14px;line-height:1.55}
-.home-trial .btn{min-height:44px}
-.band{margin:72px 0 0;padding-top:40px;border-top:1px solid var(--rule);
+align-items:center;gap:12px 24px;margin:24px 0 0;padding:18px 24px;border:1px solid var(--rule);
+border-radius:14px;background:var(--panel);box-shadow:var(--shadow-sm);
+transition:border-color .2s var(--ease),box-shadow .22s var(--ease)}
+.home-trial:hover{border-color:var(--acc-line);box-shadow:var(--shadow)}
+.home-trial h2{margin:0;font:500 21px/1.25 var(--serif);display:inline-flex;align-items:center;
+gap:10px}
+.home-trial h2::before{content:'';width:8px;height:8px;border-radius:50%;
+background:var(--acc-brand);flex:none}
+.home-trial p{margin:0;max-width:68ch;color:var(--muted);font-size:14px;line-height:1.58}
+.home-trial .btn{min-height:42px}
+.band{margin:64px 0 0;padding-top:38px;border-top:1px solid var(--rule);
 animation:cf-rise .52s var(--ease) .14s both}
 .band>h2{font-family:var(--serif);font-size:clamp(26px,3vw,34px);font-weight:500;
 letter-spacing:-.02em;margin:0 0 10px}
-.band-lead{font-size:16px;color:var(--muted);margin:0 0 28px;max-width:64ch;line-height:1.65}
-.features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
-.feature{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);
-padding:26px;box-shadow:none;animation:cf-rise .48s var(--ease) both;
+.band-lead{font-size:15.5px;color:var(--muted);margin:0 0 26px;max-width:64ch;line-height:1.65}
+.features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;counter-reset:feat}
+.feature{position:relative;counter-increment:feat;background:var(--panel);
+border:1px solid var(--rule);border-radius:var(--radius);padding:26px 26px 28px;box-shadow:none;
+animation:cf-rise .48s var(--ease) both;
 transition:transform .26s var(--ease),border-color .22s var(--ease),
 box-shadow .26s var(--ease)}
+.feature::after{content:'0' counter(feat);position:absolute;top:24px;right:24px;
+font-family:var(--mono);font-size:12px;font-weight:600;color:var(--muted);opacity:.6;
+letter-spacing:.04em}
 .feature:nth-child(2){animation-delay:.07s}.feature:nth-child(3){animation-delay:.14s}
 .feature:hover{border-color:var(--ink);transform:translateY(-3px);box-shadow:var(--shadow)}
 .feature h3{margin:18px 0 8px;font-size:17px;letter-spacing:-.012em;font-weight:640}
@@ -90,29 +99,52 @@ box-shadow .26s var(--ease)}
 svg.icon{display:block;width:42px;height:42px;padding:9px;border-radius:var(--radius-md);
 background:var(--inset);color:var(--acc);border:1px solid var(--rule);
 fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-.two>.card{padding:8px 28px 24px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch}
+.two>.card{display:flex;flex-direction:column;padding:26px 30px 28px}
 .two>.card+.card{margin-top:0}
-.two>.card>h2:first-child{margin-top:20px}
-.callout{margin:16px 0 0;padding:14px 18px;border-radius:var(--radius-md);
+.two>.card>h2:first-child{margin-top:0}
+.two>.card ul{padding-left:20px;margin:10px 0 14px}
+.two>.card ul li{margin:0 0 10px;line-height:1.65}
+.two>.card>.bi:last-child,.two>.card>.callout{margin-top:auto}
+.callout{margin:18px 0 0;padding:15px 18px;border-radius:var(--radius-md);
 background:var(--inset);border:1px solid var(--rule-soft);color:var(--muted);
-font-size:14px;line-height:1.65}
-.buy{list-style:none;counter-reset:buy;padding:0;margin:16px 0 0}
-.buy>li{counter-increment:buy;position:relative;padding:2px 0 0 42px;margin:0 0 16px}
-.buy>li::before{content:counter(buy);position:absolute;left:0;top:0;width:28px;height:28px;
-border-radius:50%;background:var(--inset);color:var(--ink);border:1px solid var(--rule);
-font-weight:660;font-size:13px;display:flex;align-items:center;justify-content:center}
-.next{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
-.next a{display:block;padding:22px 24px;border:1px solid var(--rule);border-radius:var(--radius);
-background:var(--panel);text-decoration:none;color:var(--ink);box-shadow:none;
-transition:transform .24s var(--ease),border-color .2s var(--ease),
+font-size:13.5px;line-height:1.65}
+.callout strong{color:var(--ink);font-weight:640}
+.buy{list-style:none;counter-reset:buy;padding:0;margin:14px 0 18px}
+.buy>li{counter-increment:buy;position:relative;padding:3px 0 18px 44px;margin:0;line-height:1.65}
+.buy>li:last-child{padding-bottom:2px}
+.buy>li:not(:last-child)::after{content:'';position:absolute;left:13.5px;top:32px;bottom:4px;
+width:1px;background:var(--rule)}
+.buy>li::before{content:counter(buy);position:absolute;left:0;top:1px;width:28px;height:28px;
+border-radius:50%;background:var(--inset);color:var(--acc);border:1px solid var(--acc-line);
+font-weight:680;font-size:13px;display:flex;align-items:center;justify-content:center;
+font-variant-numeric:tabular-nums}
+.alpha-band{margin:56px 0 0;padding:26px 30px;border:1px solid var(--rule);
+border-radius:var(--radius);background:var(--surface-subtle);
+display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:14px 32px;align-items:start}
+.alpha-band h2{margin:0;font-family:var(--serif);font-size:clamp(22px,2.4vw,26px);font-weight:500;
+letter-spacing:-.02em;line-height:1.2}
+.alpha-band-body p{margin:0;max-width:68ch;font-size:14.5px;line-height:1.7;color:var(--muted)}
+.alpha-band-body strong{color:var(--ink)}
+.next{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.next a{position:relative;display:block;padding:22px 44px 22px 24px;border:1px solid var(--rule);
+border-radius:var(--radius);background:var(--panel);text-decoration:none;color:var(--ink);
+box-shadow:none;transition:transform .24s var(--ease),border-color .2s var(--ease),
 background-color .2s var(--ease),box-shadow .24s var(--ease)}
+.next a::after{content:'→';position:absolute;right:20px;top:24px;color:var(--muted);
+font-size:16px;transition:transform .2s var(--ease),color .2s var(--ease)}
 .next a:hover{border-color:var(--ink);background:var(--surface-subtle);
 transform:translateY(-2px);box-shadow:var(--shadow)}
+.next a:hover::after{transform:translateX(3px);color:var(--acc)}
 .next b{display:block;font-family:var(--serif);font-size:18px;font-weight:500;
 color:var(--ink);margin-bottom:6px;letter-spacing:-.01em;transition:color .2s var(--ease)}
 .next a:hover b{color:var(--acc)}
 .next span{color:var(--muted);font-size:14px;line-height:1.58}
+.home-monthly{margin:32px 0 0}
+.home-monthly>summary .summary-sub{font-weight:450;font-size:13px;color:var(--muted);
+margin-left:8px}
+.doc-foot-note{margin:34px 0 0;padding-top:18px;border-top:1px solid var(--rule-soft);
+font-size:13.5px;color:var(--muted)}
 
 /* The guide's steps, in order. */
 .steps{list-style:none;counter-reset:step;padding:0;margin:0 0 28px}
@@ -219,8 +251,9 @@ align-items:start}
 @media (max-width:980px){.hero{grid-template-columns:minmax(0,1fr);gap:32px}
 .how{grid-template-columns:minmax(0,1fr)}.how .diagram{position:static}}
 @media (max-width:820px){.home-trial{grid-template-columns:minmax(0,1fr);justify-items:start;
-gap:10px}}
+gap:10px}.alpha-band{grid-template-columns:minmax(0,1fr);padding:22px 20px}}
 @media (max-width:640px){.features,.two,.next{grid-template-columns:minmax(0,1fr)}
+.two>.card{padding:22px 20px}
 .hero{padding:8px 0 16px;gap:24px}.hero-top{margin-bottom:12px}
 .hero .lead{margin:16px 0 20px}
 .home-trial{padding:18px;gap:8px}
@@ -230,7 +263,8 @@ gap:10px}}
 .doc .card,.how .card{padding-left:20px;padding-right:20px}
 .doc .doc-disclosure,.how .doc-disclosure{padding:0}
 .connection-choices{grid-template-columns:minmax(0,1fr)}
-.band{margin-top:48px;padding-top:28px}.band>h2{font-size:24px}
+.band{margin-top:44px;padding-top:26px}.band>h2{font-size:24px}
+.alpha-band{margin-top:40px}
 .steps>li{padding:16px 16px 14px 58px}
 .steps>li::before{left:16px;top:16px;width:28px;height:28px}
 .lead{font-size:16.5px}.hero .lead{font-size:17px}}
@@ -294,8 +328,8 @@ def _wallet_rental_details() -> str:
 def _subscription_rental_details(cfg: Config, *, terms: bool = False) -> str:
     if not cfg.stripe_subscriptions_enabled and not terms:
         return ''
-    return '<div class="card" id="monthly-payments">' + bi(
-        '<h2>Optional monthly card payments</h2><p>When offered for a new available slot, '
+    en_body = (
+        '<p>When offered for a new available slot, '
         'choose <strong>Pay monthly</strong> instead of buying one month with Fleet credit. '
         'Review the monthly USD quote and tick the recurring-payment agreement. '
         'Complete the first payment on Stripe. Stripe shows the billing dates. Each slot '
@@ -320,8 +354,10 @@ def _subscription_rental_details(cfg: Config, *, terms: bool = False) -> str:
         'your paid plans. An unpaid checkout closes only after Stripe confirms expiry. '
         'If payment already completed, you keep that month and confirmed cancellation stops '
         'future renewal; it does not automatically refund money. If confirmation is pending, '
-        'keep checking that same checkout instead of starting a replacement.</p>',
-        '<h2>可选：每月银行卡付款</h2><p>新的可用槽位提供此选项时，可选择<strong>按月付款</strong>，'
+        'keep checking that same checkout instead of starting a replacement.</p>'
+    )
+    zh_body = (
+        '<p>新的可用槽位提供此选项时，可选择<strong>按月付款</strong>，'
         '而不是用 Fleet 余额购买一个月。先核对美元月费，再勾选同意每月自动付款。'
         '在 Stripe 完成首笔付款，账单日期以 Stripe 显示为准。每个槽位独立订阅，'
         '确认后的价格保持不变。两个槽位就是两份独立的月付计划。此方式不扣 Fleet 余额，'
@@ -337,8 +373,25 @@ def _subscription_rental_details(cfg: Config, *, terms: bool = False) -> str:
         '<p>一次只能有一笔未完成的月付结账。在“月付管理”选择<strong>继续付款</strong>或'
         '<strong>取消这次付款</strong>，再选择其他槽位；已付费的计划数量不受此限制。'
         '未付款的页面只有在 Stripe 确认过期后才会关闭。若已经付款，已付费的月份仍保留，'
-        '取消确认后停止今后的续费，不会自动退款。若结果仍待确认，请继续核对同一笔结账，不要另开一笔。</p>',
-    ) + '</div>'
+        '取消确认后停止今后的续费，不会自动退款。若结果仍待确认，请继续核对同一笔结账，不要另开一笔。</p>'
+    )
+    if terms:
+        return (
+            '<div class="card" id="monthly-payments">'
+            + bi('<h2>Optional monthly card payments</h2>' + en_body,
+                 '<h2>可选：每月银行卡付款</h2>' + zh_body)
+            + '</div>'
+        )
+    return (
+        '<details class="doc-disclosure home-monthly" id="monthly-payments"><summary>'
+        + label("Optional monthly card payments", "可选：每月银行卡付款", inline=True)
+        + '<span class="summary-sub">'
+        + label("Recurring Stripe billing & cancellation terms",
+                "Stripe 按月续费与取消规则", inline=True)
+        + '</span></summary><div class="disclosure-body">'
+        + bi(en_body, zh_body)
+        + '</div></details>'
+    )
 
 
 def _rental_pricing_details(wallet_enabled: bool = False) -> str:
@@ -534,9 +587,9 @@ def _page(
 ) -> str:
     """A docs page with its current navigation link marked."""
     body += bi(
-        '<p class="sub"><a href="/docs/library">Documentation</a> &mdash; '
+        '<p class="sub doc-foot-note"><a href="/docs/library">Documentation</a> &mdash; '
         "the gateway explained simply, account choices and platform comparison.</p>",
-        '<p class="sub"><a href="/docs/library">使用文档</a>：'
+        '<p class="sub doc-foot-note"><a href="/docs/library">使用文档</a>：'
         "网关通俗说明、账号选择与平台对比。</p>",
     )
     return _shell(
@@ -844,11 +897,21 @@ def overview(
         )
         + "</li>"
         + '</ol>')
+        + bi(
+            '<p class="callout"><strong>Transparent billing:</strong> Alpha slot rental passes '
+            'through recorded VPS and exit-IP costs plus a 10% service fee ($2 minimum per slot). '
+            'Credit purchases cover one UTC calendar month with no automatic renewal; monthly '
+            'card plans start only after explicit agreement.</p>',
+            '<p class="callout"><strong>透明计费：</strong>Alpha 槽位月费按已记录的 VPS 与出口 IP '
+            '成本加收 10% 服务费（每槽位最低 $2）。余额购买按 UTC 覆盖一个日历月，不会自动续费；'
+            '银行卡月付仅在你明确同意后开通。</p>',
+        )
         + '</div></section>'
-        + '<section class="band">'
+        + '<section class="alpha-band"><div>'
         + bi('<h2>Alpha — Early Access</h2>', '<h2>Alpha — 早期体验</h2>')
+        + '</div><div class="alpha-band-body">'
         + _alpha_stage_details()
-        + '</section>'
+        + '</div></section>'
         + catalogue
         + public_usage_panel(ranking)
         + '<section class="band">'
