@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 DEFAULT_SERVER = "https://ccfleet.io"
-CLIENT_VERSION = "0.2.40"
+CLIENT_VERSION = "0.2.41"
 RELEASE_PUBLIC_KEY = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJAfp/o543ltpXhS4vumv2mParGmmLV8mQ42xW9usGhn"
 )
@@ -2964,7 +2964,25 @@ def native_settings(env: dict[str, str], base_url: str, secret: str, *,
     return {"env": pinned, "apiKeyHelper": ""}
 
 
-def openrouter_auth(base: str):
+OPENROUTER_MODEL_ID = re.compile(
+    r"[A-Za-z0-9~][A-Za-z0-9_.~-]{0,63}/[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}\Z")
+
+
+def openrouter_model_id(value: str) -> str:
+    if value.startswith("https://"):
+        try:
+            page = urllib.parse.urlsplit(value)
+        except ValueError as exc:
+            raise CliError("Use an https://openrouter.ai model page URL.") from exc
+        if page.netloc != "openrouter.ai":
+            raise CliError("Use an https://openrouter.ai model page URL.")
+        value = page.path.removeprefix("/").removesuffix("/")
+    if not OPENROUTER_MODEL_ID.fullmatch(value):
+        raise CliError("Use an OpenRouter model ID (author/model) or its model page URL.")
+    return value
+
+
+def openrouter_auth(base: str, query: str):
     """An environment override is ephemeral. Remember only a verified, interactively entered key."""
     token = os.environ.get("CCFLEET_OPENROUTER_TOKEN", "")
     saved = None if token else read_private_profile("openrouter.json")
@@ -2974,7 +2992,7 @@ def openrouter_auth(base: str):
     def catalog_for(value):
         if not isinstance(value, str) or not re.fullmatch(r"ccf_or_[A-Za-z0-9_-]{43}", value):
             raise CliError("enter a Fleet OpenRouter key from your CC Fleet account")
-        return api_json(base + "/v1/models", value, method="GET")
+        return api_json(base + "/v1/models?" + query, value, method="GET")
 
     if token or saved is not None:
         try:
@@ -3001,19 +3019,24 @@ def cmd_openrouter(args: argparse.Namespace) -> int:
     check_managed_route()
     extra = native_extra_args(args)
     base = DEFAULT_SERVER + "/openrouter"
-    token, catalog, remember = openrouter_auth(base)
+    images = args.command == "openrouter-images"
+    selected = openrouter_model_id(args.model) if args.model else ""
+    query = {"discover": "1"}
+    if selected:
+        query["model"] = selected
+    if images:
+        query["images"] = "1"
+    token, catalog, remember = openrouter_auth(base, urllib.parse.urlencode(query))
     rows = catalog.get("data")
     covered = catalog.get("fleet_billing") == "admin_covered"
     price = "OpenRouter · Fleet $0" if covered else "OpenRouter + 5%"
-    pattern = r"[A-Za-z0-9~][A-Za-z0-9_.~-]{0,63}/[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}"
-    if (not isinstance(rows, list) or not 1 <= len(rows) <= 64
+    if (not isinstance(rows, list) or not 1 <= len(rows) <= 75
             or any(not isinstance(row, dict) or not isinstance(row.get("id"), str)
-                   or not re.fullmatch(pattern, row["id"]) for row in rows)):
+                   or not OPENROUTER_MODEL_ID.fullmatch(row["id"]) for row in rows)):
         raise CliError("invalid OpenRouter catalog from Fleet")
     if remember:
         write_private_profile("openrouter.json", {"token": token})
         print("Saved your Fleet key for future OpenRouter sessions on this computer.", file=sys.stderr)
-    images = args.command == "openrouter-images"
     if images:
         rows = [row for row in rows if isinstance(row.get("input_modalities"), list)
                 and "image" in row["input_modalities"]]
@@ -3022,11 +3045,13 @@ def cmd_openrouter(args: argparse.Namespace) -> int:
                            "Use ccfleet openrouter for text.")
     models = [row["id"] for row in rows]
     recent = [row["id"] for row in rows if row.get("fleet_recent") is True]
-    model = args.model or models[0]
+    model = selected or models[0]
     if model not in models:
         raise CliError("choose an offered OpenRouter model for this input mode: " + ", ".join(models))
     if args.check:
         print("Default: " + models[0])
+        if selected:
+            print("Selected: " + model)
         if recent:
             print("Recently used: " + ", ".join(recent))
         print("Available (" + price + "): " + ", ".join(models))
@@ -3064,10 +3089,16 @@ def cmd_openrouter(args: argparse.Namespace) -> int:
                           "Skip image reads and screenshots. Use logs, DOM text or accessibility "
                           "snapshots; ask the user if visual inspection is needed."]
         print("Text-only session. Use ccfleet openrouter-images to enable images.", file=sys.stderr)
-    # These two offered DeepSeek models share the same OpenRouter context length.
-    # A session-wide override is valid only while every model in its picker matches.
-    if set(models) <= {"deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4-pro"}:
-        launch_env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = env.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS", "1048576")
+    legacy_windows = {"deepseek/deepseek-v4.1-flash": 1048576, "deepseek/deepseek-v4-pro": 1048576}
+    windows = set()
+    for row in rows:
+        window = row.get("context_length") or legacy_windows.get(row["id"])
+        windows.add(window if type(window) is int else None)
+    if len(windows) == 1:
+        window = windows.pop()
+        if type(window) is int and 0 < window <= 100_000_000:
+            launch_env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = env.get(
+                "CLAUDE_CODE_MAX_CONTEXT_TOKENS", str(window))
     settings["env"].update(launch_env)
     env.update(launch_env)
     settings["modelPicker"] = {"replaceBuiltInOptions": True, "options": [
@@ -4368,8 +4399,8 @@ def parser() -> argparse.ArgumentParser:
                         help="native permission mode (fresh default: bypassPermissions, which skips "
                              "tool approval prompts; use auto or manual to change it)")
     router.add_argument("--forget-key", action="store_true", help="remove the saved Fleet key from this computer")
-    router.add_argument("--model", help="OpenRouter model ID")
-    router.add_argument("--check", action="store_true", help="show the default, recent models and full catalog without inference")
+    router.add_argument("--model", help="exact OpenRouter model ID or https://openrouter.ai model page URL")
+    router.add_argument("--check", action="store_true", help="verify a model and show recent and suggested models without inference")
     router.add_argument("claude_args", nargs=argparse.REMAINDER)
     gateway = sub.add_parser("gateway", help="configure HTTPS access to your own provider accounts")
     gateway_sub = gateway.add_subparsers(dest="gateway_action")

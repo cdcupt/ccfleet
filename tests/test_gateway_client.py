@@ -581,7 +581,8 @@ def test_openrouter_launch_uses_account_key_and_catalog_without_slot(client, mon
     monkeypatch.setenv("CCFLEET_OPENROUTER_TOKEN", token)
     monkeypatch.setitem(client.scope, "load_config", lambda: pytest.fail("slot pairing read"))
     def catalog(url, secret, method):
-        assert (url, secret, method) == ("https://ccfleet.io/openrouter/v1/models", token, "GET")
+        assert url.startswith("https://ccfleet.io/openrouter/v1/models?discover=1")
+        assert (secret, method) == (token, "GET")
         return {"data": [{"id": m} for m in ids]}
     monkeypatch.setitem(client.scope, "api_json", catalog)
     assert client.loaded["main"](["openrouter", "--check"]) == 0
@@ -674,7 +675,7 @@ def test_openrouter_saves_after_validation_reuses_and_forgets(client, monkeypatc
     assert main(["openrouter"]) == 0
     assert client.calls[-1][3]["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] == "1048576"
     assert prompts == [True]
-    assert calls == [("https://ccfleet.io/openrouter/v1/models", token, "GET")] * 2
+    assert calls == [("https://ccfleet.io/openrouter/v1/models?discover=1", token, "GET")] * 2
     out = capsys.readouterr()
     assert token not in out.out + out.err
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
@@ -747,3 +748,18 @@ def test_openrouter_permission_default_and_overrides(client, monkeypatch, tmp_pa
     config.write_text('{"permissions":{"disableBypassPermissionsMode":"disable"}}')
     _, settings = launch()
     assert "defaultMode" not in settings["permissions"]
+
+def test_openrouter_exact_url_validated_and_queried(client, monkeypatch, capsys):
+    slug = "deepseek/deepseek-v4.1-flash-1017"
+    monkeypatch.setenv("CCFLEET_OPENROUTER_TOKEN", "ccf_or_" + "x" * 43)
+    urls = []
+    def lookup(url, *args, **kwargs):
+        urls.append(url)
+        return {"data": [{"id": slug, "context_length": 1048576}]}
+    monkeypatch.setitem(client.scope, "api_json", lookup)
+    run = client.loaded["main"]
+    assert run(["openrouter", "--check", "--model", "https://openrouter.ai/" + slug]) == 0
+    assert "Selected: " + slug in capsys.readouterr().out
+    assert urls == ["https://ccfleet.io/openrouter/v1/models?discover=1&model=deepseek%2Fdeepseek-v4.1-flash-1017"]
+    assert run(["openrouter", "--model", "https://openrouter.ai@example.com/" + slug]) == 2
+    assert len(urls) == 1 and not client.calls
