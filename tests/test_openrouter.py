@@ -31,6 +31,7 @@ def router(web, tmp_path):
     web.ctx.cfg = cfg
     service = openrouter.Service(cfg, web.store)
     web.ctx.gateway.openrouter = service
+    service.discovery.fetch = lambda path: []
     web.service = service
     return web
 
@@ -522,3 +523,51 @@ def test_openrouter_create_prg_dedup_refresh_and_intentional_rotation(
     assert api(c, key2)[0] == 200
     assert key2 not in user.call("GET", expected_location, headers=c.public).body
     assert api(c, key2)[0] == 200
+
+
+def test_model_discovery_exact_id_is_priced_and_recent(router, provider):
+    slug = "sample/new-snapshot"
+    model = {"id": slug, "architecture": {"input_modalities": ["text", "image"],
+             "output_modalities": ["text"]}, "supported_parameters": ["tools"], "context_length": 9999}
+    endpoint = {"model_id": slug, "tag": "example/fp8", "context_length": 8888,
+                "max_completion_tokens": 100, "supported_parameters": ["tools"],
+                "pricing": {"prompt": "0.000001", "completion": "0.000002",
+                            "overrides": [{"min_prompt_tokens": 500, "prompt": "0.000003"}]}}
+    hits = []
+    def fetch(path):
+        hits.append(path)
+        if path == "/api/v1/models/user":
+            return [model, {**model, "id": "sample/no-tools", "supported_parameters": []}]
+        assert path == "/api/v1/models/sample/new-snapshot/endpoints"
+        return {"id": slug, "endpoints": [endpoint]}
+    router.service.discovery.fetch = fetch
+    token = router.store.openrouter_key("alice")
+    path = "/openrouter/v1/models?discover=1&model=" + slug
+    assert api(router, "", path=path)[0] == 401 and not hits
+    status, _, body = api(router, token, path=path + "&images=1")
+    row = json.loads(body)["data"][-1]
+    assert status == 200 and row["id"] == slug and row["context_length"] == 8888
+    assert "image" in row["input_modalities"]
+    assert slug not in str(json.loads(api(router, token)[2]))
+    assert api(router, token, path=path.replace(slug, "sample/no-tools"))[0] == 400
+    assert not router.store.openrouter_receipts("alice")
+    grant(router)
+    calls, replies = provider
+    replies.append((200, "application/json", b'{"id":"gen-discovered","type":"message","usage":{"cost":0.00001}}'))
+    assert api(router, token, payload(slug), headers={"X-CCFleet-Input": "images"})[0] == 200
+    sent = calls[0][2]
+    assert sent["model"] == slug and sent["max_tokens"] == 100
+    assert sent["provider"] == {"require_parameters": True, "only": ["example/fp8"],
+            "max_price": {"prompt": 3.0, "completion": 2.0, "request": 0, "image": 0}}
+    assert json.loads(api(router, token, path="/openrouter/v1/models?discover=1")[2])["data"][0]["id"] == slug
+    assert len(hits) == 2
+
+
+def test_model_discovery_fails_before_charging_on_unavailable_catalog(router, provider):
+    from ccfleetd.openrouter_discovery import DiscoveryError
+    def offline(path):
+        raise DiscoveryError("OpenRouter is temporarily offline.", 503)
+    router.service.discovery.fetch = offline
+    token = router.store.openrouter_key("alice")
+    assert api(router, token, payload("example/new"))[0] == 503
+    assert not router.store.openrouter_receipts("alice") and not provider[0]

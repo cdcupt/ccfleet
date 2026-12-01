@@ -60,9 +60,7 @@ def test_account_entry_gated_and_reflects_account_specific_pricing(router, local
     assert f'href="{href}"' in page.body
     assert 'id="openrouter"' in page.body
     assert "5%" in page.body
-    assert "0.2.26" in page.body
-    assert "0.2.27" in page.body
-    assert "1,048,576" in page.body
+    assert "0.2.41" in page.body and "--model" in page.body and "--check" in page.body
     assert "bypassPermissions" in page.body
     assert "--permission-mode auto" in page.body
     assert "sk-or-" not in page.body
@@ -190,7 +188,10 @@ def test_openrouter_page_key_lifecycle_models_cli_and_receipts(router, locale):
     assert "sk-or-" not in after.body
     assert ("密钥已启用" if locale == "zh" else "Active key on file") in after.body
     # MODELS[1] was settled last, so it must appear BEFORE MODELS[0] as the next default
-    assert after.body.index(MODELS[1]) < after.body.index(MODELS[0])
+    picker = after.body.split('id="openrouter-models"', 1)[1].split("</section>", 1)[0]
+    table = picker.split("<tbody>", 1)[1]
+    assert table.index(MODELS[1] + "</code>") < table.index(MODELS[0] + "</code>")
+    assert "https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017" in after.body
     assert ("上次使用 · 默认" if locale == "zh" else "Last used · Default") in after.body
     # Receipts show settled ($1.00 + $0.05 = $1.05), pending ($0.50 hold), and released
     assert "$1.05" in after.body and "$0.05" in after.body
@@ -258,8 +259,8 @@ def test_openrouter_catalog_overflow_places_ten_recent_models_first(router):
     page = c.browser("alice").call("GET", "/en/account/openrouter", headers=c.public)
     assert page.status == 200
     _assert_csp_and_locale(page, "en")
-    assert "14 offered · 10 recent" in page.body
-    assert "Show 4 more offered models" in page.body
+    assert "14 in picker · 10 recent" in page.body
+    assert "Show 4 more suggested models" in page.body
     # Most recently used (model-11) is first; non-recent (model-00) is inside the overflow details
     start = page.body.index('id="openrouter-models"')
     end = page.body.index('id="openrouter-receipts"')
@@ -288,7 +289,10 @@ def test_openrouter_first_party_docs_and_guide_reflect_026_and_027(router, local
         assert resp.status == 200
         _assert_csp_and_locale(resp, locale)
         assert extra_marker in resp.body
-        assert "0.2.26" in resp.body and "0.2.27" in resp.body
+        if path.endswith("index.html"):
+            assert "0.2.26" in resp.body and "0.2.27" in resp.body
+        else:
+            assert "0.2.41" in resp.body and "deepseek-v4.1-flash-1017" in resp.body
         if path != "/docs/library/docs/index.html":
             for marker in (
                 "ccfleet update",

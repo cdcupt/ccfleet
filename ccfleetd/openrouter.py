@@ -18,10 +18,10 @@ from decimal import Decimal
 from . import gateway
 from .config import ConfigError
 from .openrouter_billing import BillingError, hold_cents
+from .openrouter_discovery import SLUG, Catalog, DiscoveryError
 
 PAGE = "/account/openrouter"
 HOST = "openrouter.ai"
-SLUG = re.compile(r"[A-Za-z0-9~][A-Za-z0-9_.~-]{0,63}/[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}\Z")
 RECEIPT = re.compile(r"(?:gen-|msg_)[A-Za-z0-9_-]{1,180}\Z")
 LIMIT = 16 * 1024 * 1024
 # Only advertise verified image models with a known context ceiling for prepaid holds.
@@ -118,7 +118,7 @@ def validate_image(block):
         raise InputModeError("The inline image does not match its declared file type.")
 
 
-def prepare(value, models, *, images=False):
+def prepare(value, models, *, images=False, image_context=None):
     from ccfleet_agent.api_model_relay import prepare_blocks
 
     for name in gateway.wire.IDENTITY_FIELDS:
@@ -126,7 +126,7 @@ def prepare(value, models, *, images=False):
     model = value.get("model")
     if not isinstance(model, str) or model not in models:
         raise ValueError("Choose a model offered by this Fleet OpenRouter endpoint.")
-    if images and model not in IMAGE_CONTEXT:
+    if images and model not in (IMAGE_CONTEXT if image_context is None else image_context):
         raise InputModeError("The selected Fleet model does not accept image input.")
     if (
         value.keys() - FIELDS
@@ -238,20 +238,57 @@ class Service:
             parse_models(getattr(cfg, "openrouter_models", "")) if not cfg.broker_only else {}
         )
         self.key = read_key(cfg.openrouter_key_file) if self.models else None
+        self.discovery = Catalog(self.key)
         self.stop = threading.Event()
 
     def admin_covered(self, account):
         return bool(account and account["id"] == self.cfg.openrouter_admin_account_id
                     and account["role"] == "admin")
 
-    def catalog(self, owner):
+    def catalog(self, owner, *, discover=False, selected="", images=False):
         covered = self.admin_covered(self.store.get_account(owner))
         price = " · Fleet $0" if covered else " · Fleet +5%"
         recent = self.store.openrouter_recent_models(owner, self.models)
-        ordered = dict.fromkeys([*recent, *self.models])
+        metadata = {m: (IMAGE_CONTEXT.get(m), m in IMAGE_CONTEXT) for m in self.models}
+        if "deepseek/deepseek-v4-pro" in metadata:
+            metadata["deepseek/deepseek-v4-pro"] = (1048576, False)
+        if discover:
+            recent = self.store.openrouter_recent_models(owner, None)
+            missing = [m for m in recent if m not in self.models]
+            if missing:
+                try:
+                    available = self.discovery.models()
+                except DiscoveryError:
+                    available = {}
+                for slug in missing:
+                    info = available.get(slug, {})
+                    arch = info.get("architecture") or {}
+                    if "tools" in (info.get("supported_parameters") or []):
+                        metadata[slug] = (info.get("context_length"),
+                                          "image" in (arch.get("input_modalities") or []))
+            if selected and selected not in self.models:
+                offer = self.discovery.resolve(selected, images=images)
+                metadata[selected] = (offer.context, offer.images)
+            elif selected and images and not metadata[selected][1]:
+                raise DiscoveryError("The selected Fleet model does not accept image input.")
+        ordered = dict.fromkeys([*recent, *self.models, *([selected] if selected else [])])
         rows = [{"id": model, "type": "model", "display_name": model + price,
-                 "input_modalities": ["text", "image"] if model in IMAGE_CONTEXT else ["text"],
-                 "fleet_recent": model in recent} for model in ordered]
+                 "input_modalities": ["text", "image"] if metadata[model][1] else ["text"],
+                 "context_length": metadata[model][0], "fleet_recent": model in recent}
+                for model in ordered if model in metadata]
+        if discover and not selected:
+            for row in rows[:]:
+                if images and "image" not in row["input_modalities"]:
+                    continue
+                if row["id"] in self.models:
+                    break
+                try:
+                    offer = self.discovery.resolve(row["id"], images=images)
+                except DiscoveryError:
+                    rows.remove(row)
+                    continue
+                row["context_length"] = offer.context
+                break
         return {"data": rows, "fleet_billing": "admin_covered" if covered else "usage_plus_fee",
                 "has_more": False, "first_id": rows[0]["id"],
                 "last_id": rows[-1]["id"]}
@@ -301,17 +338,37 @@ class Service:
             mode = handler.headers.get("X-CCFleet-Input", "text")
             if mode not in ("text", "images"):
                 raise InputModeError("Choose text or images for the Fleet input mode.")
-            forwarded_image, omitted_media = prepare(value, self.models, images=mode == "images")
+            model = value.get("model")
+            if not isinstance(model, str):
+                raise InputModeError("Choose an OpenRouter model ID.")
+            rates, contexts = self.models, IMAGE_CONTEXT
+            offer = None
+            if model not in rates:
+                offer = self.discovery.resolve(model, images=mode == "images")
+                rates = {model: offer.rates}
+                contexts = {model: offer.context} if offer.images else {}
+            forwarded_image, omitted_media = prepare(value, rates, images=mode == "images",
+                                                      image_context=contexts)
+            if offer:
+                if mode == "text":
+                    value["provider"]["max_price"].pop("image", None)
+                value["provider"]["only"] = list(offer.providers)
+                value["provider"]["require_parameters"] = True
+                value["max_tokens"] = min(value["max_tokens"], offer.output_limit)
             if omitted_media and not forwarded_image:
                 body_size = len(json.dumps(value, ensure_ascii=False).encode())
             # Compressed image bytes do not bound visual tokens. The model's context does.
-            prompt_tokens = (IMAGE_CONTEXT[value["model"]] if forwarded_image
+            prompt_tokens = (contexts[model] if forwarded_image
                              else body_size * 2 + 4096)
-            cents = hold_cents(prompt_tokens, value["max_tokens"], self.models[value["model"]])
+            reserve_rates = offer.reserve_rates if offer else rates[model]
+            cents = hold_cents(prompt_tokens, value["max_tokens"], reserve_rates)
             request_id = store.openrouter_reserve(
                 owner, token, value["model"], cents,
                 admin_account_id=self.cfg.openrouter_admin_account_id,
             )
+        except DiscoveryError as exc:
+            gateway.model_error(handler, exc.status, str(exc))
+            return
         except InputModeError as exc:
             gateway.model_error(handler, 400, str(exc))
             return

@@ -1425,7 +1425,19 @@ def make_handler(ctx: Context) -> type[BaseHTTPRequestHandler]:
                 if not owner:
                     self._json(401, {"error": "A Fleet OpenRouter key is required."})
                 else:
-                    self._json(200, service.catalog(owner), {"Cache-Control": "no-store"})
+                    try:
+                        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,
+                                                      max_num_fields=4)
+                        result = service.catalog(owner, discover=query.get("discover") == ["1"],
+                                                 selected=query.get("model", [""])[0],
+                                                 images=query.get("images") == ["1"])
+                    except openrouter.DiscoveryError as exc:
+                        self._json(exc.status, {"error": str(exc)})
+                        return
+                    except ValueError:
+                        self._json(400, {"error": "Invalid model catalog query."})
+                        return
+                    self._json(200, result, {"Cache-Control": "no-store"})
                 return
             if path == "/v1/models":
                 if not self._product_site() or ctx.cfg.broker_only or not ctx.gateway.enabled:
