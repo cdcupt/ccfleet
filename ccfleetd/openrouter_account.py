@@ -152,12 +152,15 @@ overflow-wrap:anywhere;word-break:break-word}
 .or-more-models>summary:focus-visible,.or-sheet:focus-visible{outline:2px solid var(--acc);
 outline-offset:2px}
 .or-copy[hidden]{display:none}
-.or-cmd-stack{display:grid;gap:10px;min-width:0}
+.or-cmd-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
 .or-cmd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
 .or-cmd-span{grid-column:1/-1;min-width:0}
 .or-steps{list-style:none;margin:0;padding:0;counter-reset:or-step;display:grid;gap:18px}
 .or-step{padding-top:18px;border-top:1px solid var(--rule-soft);counter-increment:or-step;
 display:grid;gap:12px;min-width:0}
+.or-card,.or-step{grid-template-columns:minmax(0,1fr)}
+.or-step,.or-card-sub,.or-note{min-width:0;overflow-wrap:anywhere}
+.or-card p code{white-space:normal;overflow-wrap:anywhere}
 .or-step:first-child{padding-top:0;border-top:0}
 .or-step h3{margin:0;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:620;
 line-height:1.45;letter-spacing:-.01em}
