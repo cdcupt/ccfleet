@@ -198,6 +198,30 @@ def prepare(value, models, *, images=False, image_context=None):
     return forwarded_image, omitted_media
 
 
+def apply_offer(value, offer, *, images):
+    # Claude Code sends these reasoning defaults even to non-reasoning models.
+    if not offer.reasoning:
+        value.pop("thinking", None)
+        management = value.get("context_management")
+        if isinstance(management, dict) and isinstance(management.get("edits"), list):
+            management["edits"] = [
+                e for e in management["edits"]
+                if not isinstance(e, dict) or e.get("type") != "clear_thinking_20251015"
+            ]
+            if management == {"edits": []}:
+                value.pop("context_management")
+        output = value.get("output_config")
+        if isinstance(output, dict):
+            output.pop("effort", None)
+            if not output:
+                value.pop("output_config")
+    if not images:
+        value["provider"]["max_price"].pop("image", None)
+    value["provider"]["only"] = list(offer.providers)
+    value["provider"]["require_parameters"] = True
+    value["max_tokens"] = min(value["max_tokens"], offer.output_limit)
+
+
 def credential(headers):
     auth, keys = headers.get_all("Authorization", []), headers.get_all("x-api-key", [])
     if len(auth) + len(keys) != 1:
@@ -350,11 +374,7 @@ class Service:
             forwarded_image, omitted_media = prepare(value, rates, images=mode == "images",
                                                       image_context=contexts)
             if offer:
-                if mode == "text":
-                    value["provider"]["max_price"].pop("image", None)
-                value["provider"]["only"] = list(offer.providers)
-                value["provider"]["require_parameters"] = True
-                value["max_tokens"] = min(value["max_tokens"], offer.output_limit)
+                apply_offer(value, offer, images=mode == "images")
             if omitted_media and not forwarded_image:
                 body_size = len(json.dumps(value, ensure_ascii=False).encode())
             # Compressed image bytes do not bound visual tokens. The model's context does.

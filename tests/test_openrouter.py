@@ -554,9 +554,12 @@ def test_model_discovery_exact_id_is_priced_and_recent(router, provider):
     grant(router)
     calls, replies = provider
     replies.append((200, "application/json", b'{"id":"gen-discovered","type":"message","usage":{"cost":0.00001}}'))
-    assert api(router, token, payload(slug), headers={"X-CCFleet-Input": "images"})[0] == 200
+    native = payload(slug, thinking={"type": "adaptive"}, output_config={"effort": "high"},
+                     context_management={"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]})
+    assert api(router, token, native, headers={"X-CCFleet-Input": "images"})[0] == 200
     sent = calls[0][2]
     assert sent["model"] == slug and sent["max_tokens"] == 100
+    assert {"thinking", "output_config", "context_management"}.isdisjoint(sent)
     assert sent["provider"] == {"require_parameters": True, "only": ["example/fp8"],
             "max_price": {"prompt": 3.0, "completion": 2.0, "request": 0, "image": 0}}
     assert json.loads(api(router, token, path="/openrouter/v1/models?discover=1")[2])["data"][0]["id"] == slug

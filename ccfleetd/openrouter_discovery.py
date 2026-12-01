@@ -32,6 +32,7 @@ class Offer:
     output_limit: int
     images: bool
     providers: tuple
+    reasoning: bool
 
 
 def rate(prices, key, default=None):
@@ -65,7 +66,8 @@ def quote_endpoint(endpoint, model, images):
             and type(output) is int and output > 0):
         return None
     return Offer((prompt, completion), (input_hold, output_hold), context,
-                 min(context, output), images, (tag,))
+                 min(context, output), images, (tag,),
+                 bool({"reasoning", "reasoning_effort"} & set(endpoint["supported_parameters"])))
 
 
 class Catalog:
@@ -149,6 +151,7 @@ class Catalog:
         best = min(offers, key=lambda o: (sum(o.reserve_rates), -o.context, -o.output_limit))
         providers = tuple(dict.fromkeys(o.providers[0] for o in offers if o.rates == best.rates
                           and o.reserve_rates == best.reserve_rates and o.context >= best.context
-                          and o.output_limit >= best.output_limit))
+                          and o.output_limit >= best.output_limit
+                          and o.reasoning == best.reasoning))
         return Offer(best.rates, best.reserve_rates, best.context, best.output_limit,
-                     vision, providers)
+                     vision, providers, best.reasoning)
