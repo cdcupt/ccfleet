@@ -361,8 +361,8 @@ background:var(--bad-bg);color:var(--bad)}
 flex-wrap:wrap;margin:0 0 28px}
 h1.brand{font-size:24px}
 h1.brand .mark{width:32px;height:32px}
-.strip{display:grid;grid-template-columns:repeat(4,minmax(76px,1fr));gap:8px;
-width:100%;max-width:440px}
+.strip{display:grid;grid-template-columns:minmax(126px,1.35fr) repeat(3,minmax(84px,1fr));gap:8px;
+width:100%;max-width:520px}
 .tile{background:var(--panel);border:1px solid var(--rule);border-radius:12px;
 padding:12px 14px 11px;box-shadow:var(--shadow)}
 .tile b{display:block;font-family:var(--mono);font-size:22px;line-height:1.15;
@@ -435,6 +435,7 @@ background:var(--panel);padding:4px 18px 16px;min-width:0;max-width:100%}
 .admin-accounts .card{padding-left:16px;padding-right:16px}}
 .card{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);
 padding:6px 24px 20px;margin:0;box-shadow:var(--shadow);min-width:0}
+.card>h2:first-child,.card>.bi:first-child h2:first-child{margin-top:16px}
 .card.form{max-width:760px;margin-top:26px}
 .page details>summary{cursor:pointer;overflow-wrap:anywhere}
 .page details>summary:focus-visible{outline:3px solid var(--acc);outline-offset:3px}

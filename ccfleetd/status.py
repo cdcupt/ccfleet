@@ -568,7 +568,7 @@ animation:cf-pulse 3.2s ease-in-out infinite}
 font-size:13.5px;color:var(--ink)}
 .machine-line a{font-size:12.5px;font-weight:600}
 .health-check{border:1px solid var(--rule-soft);border-left:3px solid var(--off);
-border-radius:10px;background:var(--surface-subtle);padding:10px 13px;margin:8px 0 12px;
+border-radius:0 10px 10px 0;background:var(--surface-subtle);padding:10px 13px;margin:8px 0 12px;
 font-size:13px;overflow-wrap:anywhere}
 .health-check[data-health=green]{border-left-color:var(--ok)}
 .health-check[data-health=yellow]{border-left-color:var(--warn);background:var(--warn-bg);
