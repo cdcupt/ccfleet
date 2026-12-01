@@ -337,3 +337,36 @@ def test_http_no_data_homepage_is_public_and_nonfatal(monkeypatch):
             assert '$0.00' not in page
     finally:
         stop()
+
+
+@pytest.mark.parametrize("language,rate_heading,breakdown_heading", [
+    ("en", "How the Opus 5.5 reference charges", "Opus 5.5 reference breakdown (tokens × rate)"),
+    ("zh", "Opus 5.5 参考计价方式", "Opus 5.5 参考计费明细（Token × 单价）"),
+])
+def test_usage_ranking_shows_charging_rates_per_category_usd_and_model_schedule(
+        language, rate_heading, breakdown_heading):
+    tokens = {"input_tokens": 11_670_860, "output_tokens": 21_973_611,
+              "cache_read_input_tokens": 11_873_732_088,
+              "cache_creation_input_tokens": 477_990_877, "total_tokens": 12_385_367_436}
+    model = {"model": "claude-opus-5-5", "label": LABELS["claude-opus-5-5"], "samples": 36_192,
+             "cache_read_samples": 36_192, "cache_creation_samples": 36_192,
+             "tokens": tokens, "token_state": "complete",
+             "estimated_usd": 5250.86, "cost_state": "complete"}
+    entry = {"rank": 1, "masked_email": "wa•••36", "masked_handle": None, "tokens": tokens,
+             "priced_tokens": tokens, "priced_token_state": "complete",
+             "unpriced_tokens": dict.fromkeys(tokens, 0), "unpriced_token_state": "complete",
+             "token_state": "complete", "estimated_usd": 5250.86, "cost_state": "complete",
+             "usage_samples": 36_192, "usage_eligible_messages": 36_192,
+             "priced_samples": 36_192, "models": [model]}
+    reference(entry)
+    report = {**ranking(), "entries": [entry]}
+    page = shown(report, language)
+    text = Document(page).text
+    assert rate_heading in text
+    assert breakdown_heading in text
+    assert "$46.68" in text and "$439.47" in text
+    assert "$2,389.95" in text and "$2,374.75" in text
+    assert "95.9%" in text and "$0.42" in text
+    assert 'class="usage-rate-table"' in page
+    assert "&amp;amp;" not in page and "&amp;times;" not in page
+    assert page.count('scope="row"') == 1
