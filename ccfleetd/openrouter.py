@@ -18,7 +18,7 @@ from decimal import Decimal
 from . import gateway
 from .config import ConfigError
 from .openrouter_billing import BillingError, hold_cents
-from .openrouter_discovery import SLUG, Catalog, DiscoveryError
+from .openrouter_discovery import SLUG, Catalog, DiscoveryError, combine, within_budget
 
 PAGE = "/account/openrouter"
 HOST = "openrouter.ai"
@@ -218,6 +218,9 @@ def apply_offer(value, offer, *, images):
     if not images:
         value["provider"]["max_price"].pop("image", None)
     value["provider"]["only"] = list(offer.providers)
+    value["provider"]["sort"] = "price"
+    caps = value["provider"]["max_price"]
+    caps["prompt"], caps["completion"] = map(float, offer.rates)
     value["provider"]["require_parameters"] = True
     value["max_tokens"] = min(value["max_tokens"], offer.output_limit)
 
@@ -366,22 +369,31 @@ class Service:
             if not isinstance(model, str):
                 raise InputModeError("Choose an OpenRouter model ID.")
             rates, contexts = self.models, IMAGE_CONTEXT
-            offer = None
+            options = None
             if model not in rates:
-                offer = self.discovery.resolve(model, images=mode == "images")
+                options = self.discovery.offers(model, images=mode == "images")
+                offer = combine(options)
                 rates = {model: offer.rates}
                 contexts = {model: offer.context} if offer.images else {}
             forwarded_image, omitted_media = prepare(value, rates, images=mode == "images",
                                                       image_context=contexts)
-            if offer:
-                apply_offer(value, offer, images=mode == "images")
             if omitted_media and not forwarded_image:
                 body_size = len(json.dumps(value, ensure_ascii=False).encode())
-            # Compressed image bytes do not bound visual tokens. The model's context does.
-            prompt_tokens = (contexts[model] if forwarded_image
-                             else body_size * 2 + 4096)
-            reserve_rates = offer.reserve_rates if offer else rates[model]
-            cents = hold_cents(prompt_tokens, value["max_tokens"], reserve_rates)
+            text_tokens = body_size * 2 + 4096
+            if options:
+                def cost(proposal):
+                    # Compressed image bytes do not bound visual tokens, but context does.
+                    tokens = proposal.context if forwarded_image else text_tokens
+                    return hold_cents(tokens, min(value["max_tokens"], proposal.output_limit),
+                                      proposal.reserve_rates)
+                covered = self.admin_covered(store.get_account(owner))
+                balance = None if covered else store.wallet_balance(owner)
+                offer = within_budget(options, cost, balance)
+                cents = cost(offer)
+                apply_offer(value, offer, images=mode == "images")
+            else:
+                tokens = contexts[model] if forwarded_image else text_tokens
+                cents = hold_cents(tokens, value["max_tokens"], rates[model])
             request_id = store.openrouter_reserve(
                 owner, token, value["model"], cents,
                 admin_account_id=self.cfg.openrouter_admin_account_id,

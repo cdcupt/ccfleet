@@ -35,6 +35,30 @@ class Offer:
     reasoning: bool
 
 
+def combine(offers):
+    """Bound everything an eligible provider can charge for the same request."""
+    def ceilings(field):
+        return tuple(map(max, zip(*(getattr(o, field) for o in offers))))
+    providers = tuple(dict.fromkeys(tag for o in offers for tag in o.providers))
+    return Offer(ceilings("rates"), ceilings("reserve_rates"), max(o.context for o in offers),
+                 max(o.output_limit for o in offers), offers[0].images, providers,
+                 all(o.reasoning for o in offers))
+
+
+def within_budget(offers, cost, balance):
+    combined = combine(offers)
+    if balance is None or cost(combined) <= balance:
+        return combined
+    # Expand from the cheapest route without reserving more than the wallet can cover.
+    ranked = sorted(offers, key=cost)
+    selected = ranked[0]
+    for option in ranked[1:]:
+        wider = combine((selected, option))
+        if cost(wider) <= balance:
+            selected = wider
+    return selected  # The existing atomic wallet admission rechecks the final amount.
+
+
 def rate(prices, key, default=None):
     value = Decimal(str(prices.get(key, default)))
     if not value.is_finite() or not 0 <= value <= Decimal("0.01"):
@@ -65,8 +89,9 @@ def quote_endpoint(endpoint, model, images):
     if not (type(context) is int and 0 < context <= 100_000_000
             and type(output) is int and output > 0):
         return None
+    vision = "image" in (model["architecture"].get("input_modalities") or [])
     return Offer((prompt, completion), (input_hold, output_hold), context,
-                 min(context, output), images, (tag,),
+                 min(context, output), vision, (tag,),
                  bool({"reasoning", "reasoning_effort"} & set(endpoint["supported_parameters"])))
 
 
@@ -118,6 +143,9 @@ class Catalog:
         return self.cached("/api/v1/models/user", by_id)
 
     def resolve(self, slug, *, images=False):
+        return combine(self.offers(slug, images=images))
+
+    def offers(self, slug, *, images=False):
         if not isinstance(slug, str) or not SLUG.fullmatch(slug):
             raise DiscoveryError("Enter an OpenRouter model ID such as author/model.")
         model = self.models().get(slug)
@@ -126,6 +154,8 @@ class Catalog:
         arch = model.get("architecture") or {}
         if slug.endswith(":batch"):
             raise DiscoveryError("This batch model cannot run an interactive coding session.")
+        if model.get("endpoints") and "/api/v1/messages" not in model["endpoints"]:
+            raise DiscoveryError("This model does not support interactive Messages sessions.")
         if "text" not in (arch.get("output_modalities") or []):
             raise DiscoveryError("This model cannot return text for a coding session.")
         if "tools" not in (model.get("supported_parameters") or []):
@@ -148,10 +178,4 @@ class Catalog:
         if not offers:
             raise DiscoveryError("No live coding-tool provider has usable token pricing for "
                                  "this input mode.")
-        best = min(offers, key=lambda o: (sum(o.reserve_rates), -o.context, -o.output_limit))
-        providers = tuple(dict.fromkeys(o.providers[0] for o in offers if o.rates == best.rates
-                          and o.reserve_rates == best.reserve_rates and o.context >= best.context
-                          and o.output_limit >= best.output_limit
-                          and o.reasoning == best.reasoning))
-        return Offer(best.rates, best.reserve_rates, best.context, best.output_limit,
-                     vision, providers, best.reasoning)
+        return offers

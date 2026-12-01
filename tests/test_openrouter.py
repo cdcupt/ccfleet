@@ -560,7 +560,7 @@ def test_model_discovery_exact_id_is_priced_and_recent(router, provider):
     sent = calls[0][2]
     assert sent["model"] == slug and sent["max_tokens"] == 100
     assert {"thinking", "output_config", "context_management"}.isdisjoint(sent)
-    assert sent["provider"] == {"require_parameters": True, "only": ["example/fp8"],
+    assert sent["provider"] == {"require_parameters": True, "only": ["example/fp8"], "sort": "price",
             "max_price": {"prompt": 3.0, "completion": 2.0, "request": 0, "image": 0}}
     assert json.loads(api(router, token, path="/openrouter/v1/models?discover=1")[2])["data"][0]["id"] == slug
     assert len(hits) == 2
@@ -574,3 +574,15 @@ def test_model_discovery_fails_before_charging_on_unavailable_catalog(router, pr
     token = router.store.openrouter_key("alice")
     assert api(router, token, payload("example/new"))[0] == 503
     assert not router.store.openrouter_receipts("alice") and not provider[0]
+
+def test_discovery_keeps_alternative_providers_within_wallet_and_price_ceiling():
+    from ccfleetd.openrouter_discovery import Offer, within_budget
+    def endpoint(price, tag):
+        return Offer((price, price), (price, price), 1000, 100, True, (tag,), True)
+    quotes = [endpoint(1, "lowest"), endpoint(2, "also-available"), endpoint(5, "premium")]
+    def cost(offer):
+        return sum(offer.reserve_rates)
+    assert within_budget(quotes, cost, 4).providers == ("lowest", "also-available")
+    unlimited = within_budget(quotes, cost, None)
+    assert unlimited.rates == (5, 5) and unlimited.providers == ("lowest", "also-available", "premium")
+    assert within_budget(quotes, cost, 0).providers == ("lowest",)
