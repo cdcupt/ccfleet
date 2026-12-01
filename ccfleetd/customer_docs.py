@@ -23,7 +23,7 @@ from .render import _quota_panel
 from .usersite import NAV, Viewer, _shell, public_usage_panel
 
 #: When these pages last changed in substance. Change it with the words.
-DOCS_UPDATED = "2026-11-26"
+DOCS_UPDATED = "2026-12-01"
 
 DOCS_CSS = """
 /* A docs page's title block. */
@@ -1258,10 +1258,12 @@ def _client_command_reference() -> str:
          'Fetch current own-slot names and ownership; plain list shows saved routing and pairings.',
          '从服务器读取当前自有槽位名称与归属；不加参数的 list 显示已保存的路由和配对。'),
         ('<code>ccfleet openrouter</code> / <code>ccfleet openrouter-images</code>',
-         'Run offered OpenRouter models text-only by default; openrouter-images enables '
-         'images for one session (CLI 0.2.30+).',
-         '以默认纯文本模式运行可选 OpenRouter 模型；'
-         'openrouter-images 为单次会话启用图片输入（CLI 0.2.30+）。'),
+         'Run compatible OpenRouter models text-only by default; --model accepts exact IDs or '
+         'standard OpenRouter model page URLs and --check verifies without inference '
+         '(CLI 0.2.41+); openrouter-images enables compatible images for one session.',
+         '默认纯文本模式运行兼容的 OpenRouter 模型；--model 支持精确模型 ID 或标准 '
+         'OpenRouter 模型页链接，--check 无推理校验（CLI 0.2.41+）；'
+         'openrouter-images 为单次会话启用兼容图片输入。'),
         ('<code>ccfleet doctor --connection</code>',
          'Sample HTTPS and Claude route readiness and save a local support JSON '
          'without model calls (CLI 0.2.34+).',
@@ -1373,10 +1375,10 @@ def _openrouter_cli_guide() -> str:
             'actual OpenRouter cost plus 5% from their Fleet wallet; the designated owner '
             'admin has a $0.00 Fleet wallet charge.</p>'
             '<p>Run <code>ccfleet update</code> to install signed stable CLI '
-            '<code>0.2.26</code>+, then run <code>ccfleet openrouter</code> in your project '
-            'and enter your personal Fleet key once per computer. Fleet verifies it and saves '
-            'it in an owner-only file so subsequent sessions and <code>--check</code> reuse '
-            'it automatically. If a saved key is revoked, an interactive terminal prompts for '
+            '<code>0.2.41</code>+, then launch in your project directory and enter your '
+            'personal Fleet key once per computer. Fleet verifies it and saves it in an '
+            'owner-only file so subsequent sessions and <code>--check</code> reuse it '
+            'automatically. If a saved key is revoked, an interactive terminal prompts for '
             'a replacement. Use <code>ccfleet openrouter --forget-key</code> to remove only '
             'the local copy (revocation stays a separate action on '
             '<a href="/account/openrouter">/account/openrouter</a>), or set '
@@ -1385,23 +1387,31 @@ def _openrouter_cli_guide() -> str:
             '<p>Fleet 启用 OpenRouter 后，可登录<a href="/account/openrouter">OpenRouter</a>'
             '生成个人 Fleet 密钥。共享的上游服务商密钥始终留在控制器端。普通用户按 OpenRouter '
             '实际用量费加 5% 从 Fleet 余额扣费，指定的管理员账户 Fleet 余额扣费 $0.00。</p>'
-            '<p>运行 <code>ccfleet update</code> 升级至签名稳定版 CLI <code>0.2.26</code>+，'
-            '再在项目目录运行 <code>ccfleet openrouter</code> 并输入一次个人 Fleet 密钥。'
+            '<p>运行 <code>ccfleet update</code> 升级至签名稳定版 CLI <code>0.2.41</code>+，'
+            '再在项目目录启动并输入一次个人 Fleet 密钥。'
             '每台电脑验证后会保存在仅限本人可读的文件中，后续会话和 <code>--check</code> '
             '自动复用；若已保存的密钥被撤销，交互式终端会提示输入新密钥替换。'
             '<code>ccfleet openrouter --forget-key</code> 仅删除本地副本（撤销密钥请在'
             '<a href="/account/openrouter">/account/openrouter</a> 另行操作），'
             '<code>CCFLEET_OPENROUTER_TOKEN</code> 仅覆盖当前单次进程。</p>',
         )
-        + "<pre><code>ccfleet update\nccfleet openrouter\nccfleet openrouter --check\n"
-        "ccfleet openrouter --model deepseek/deepseek-v4.1-flash\n"
-        "ccfleet openrouter --forget-key</code></pre>"
+        + _copy_pre(
+            "ccfleet openrouter --model https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017"
+        )
         + bi(
-            '<p><code>/model</code> switches models, your last used model becomes the next '
-            'default, ten recent models are shown first, and <code>--model</code> accepts any '
-            'enabled model ID. Introduced in <code>0.2.26</code>, the current Flash/Pro '
-            'catalog has a verified 1,048,576-token context window handled by the CLI. '
-            'Starting in <code>0.2.27</code>, fresh local OpenRouter sessions default to '
+            '<p>In CLI <code>0.2.41</code>+, <code>--model</code> accepts both exact '
+            'OpenRouter model IDs (such as <code>deepseek/deepseek-v4.1-flash-1017</code>) '
+            'and standard OpenRouter model page URLs (such as '
+            '<code>https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017</code>), while '
+            '<code>--check</code> verifies your key, picker, or a specific <code>--model</code> '
+            'without running inference. Without <code>--model</code>, '
+            '<code>ccfleet openrouter</code> resumes your last used model, and '
+            '<code>/model</code> displays your recent models (up to 10) first followed by '
+            'suggested models. Choose OpenRouter models that support <strong>tool calling</strong> '
+            'and are currently <strong>available</strong> upstream; models without tool support '
+            'or unavailable routes will fail or be rejected. Introduced in <code>0.2.26</code>, '
+            'the Flash/Pro catalog has a verified 1,048,576-token context window handled by the '
+            'CLI. Starting in <code>0.2.27</code>, fresh local OpenRouter sessions default to '
             'native <code>bypassPermissions</code> mode (local edits and shell commands can '
             'run without approval prompts while native managed policy still applies); use '
             '<code>ccfleet openrouter --permission-mode auto</code> for auto mode. '
@@ -1411,9 +1421,16 @@ def _openrouter_cli_guide() -> str:
             'preserving text history. '
             '<a href="/docs/library/docs/public-gateway.html#openrouter">Full OpenRouter '
             'guide &amp; troubleshooting</a>.</p>',
-            '<p>会话中用 <code>/model</code> 切换模型，上次使用的模型成为下次默认，'
-            '最近使用的 10 个模型排在最前，<code>--model</code> 接受任意已启用的模型 ID。'
-            '自 <code>0.2.26</code> 起，当前 Flash/Pro 目录由 CLI 自动处理经验证的 '
+            '<p>在 CLI <code>0.2.41</code>+ 中，<code>--model</code> 同时接受精确 OpenRouter '
+            '模型 ID（例如 <code>deepseek/deepseek-v4.1-flash-1017</code>）和标准 OpenRouter '
+            '模型页链接（例如 <code>https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017</code>），'
+            '<code>--check</code> 可在不调用推理的情况下校验密钥、模型列表或指定的 '
+            '<code>--model</code>。不指定 <code>--model</code> 时，<code>ccfleet openrouter</code> '
+            '沿用上次使用的模型；会话内 <code>/model</code> 会先显示最近使用的模型（最多 10 个），'
+            '再显示推荐模型。请选择支持<strong>工具调用</strong>'
+            '且当前在上游<strong>可用</strong>的 '
+            'OpenRouter 模型；不支持工具调用或上游不可用的模型会失败或被拒绝。自 '
+            '<code>0.2.26</code> 起，Flash/Pro 目录由 CLI 自动处理经验证的 '
             '1,048,576 token 上下文窗口。自 <code>0.2.27</code> 起，新建本地 OpenRouter '
             '会话默认使用原生 <code>bypassPermissions</code> 模式（本地编辑和 shell 命令可'
             '无需逐次批准执行，同时原生托管策略仍生效）；如需 auto 模式请运行 '

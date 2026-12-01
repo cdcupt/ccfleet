@@ -235,6 +235,13 @@ class OpenRouterStore:
 
     def openrouter_recent_models(self, owner, offered):
         """Return up to ten enabled models from the most recent settled requests."""
+        if offered is None:
+            with self._lock:
+                rows = self._conn.execute(
+                    "SELECT model FROM openrouter_requests WHERE account_id=? AND state='settled' "
+                    "GROUP BY model ORDER BY MAX(rowid) DESC LIMIT 10", (owner,),
+                ).fetchall()
+            return [row[0] for row in rows]
         if not offered:
             return []
         # One indexed last-row lookup per offered model (catalogs have at most 64).

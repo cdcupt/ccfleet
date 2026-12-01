@@ -17,6 +17,8 @@ from .bilingual import bi, label
 from .openrouter import IMAGE_CONTEXT, PAGE
 
 REQUEST_ID_RE = re.compile(r"[A-Za-z0-9_-]{16,64}\Z")
+EXAMPLE_MODEL_ID = "deepseek/deepseek-v4.1-flash-1017"
+EXAMPLE_MODEL_URL = f"https://openrouter.ai/{EXAMPLE_MODEL_ID}"
 
 
 class OneTimeRevealStore:
@@ -127,22 +129,38 @@ letter-spacing:-.018em}
 .or-key-actions .btn{min-height:42px;white-space:normal;text-align:center}
 .or-btn-revoke{color:var(--bad);border-color:var(--bad-line);background:var(--panel)}
 .or-btn-revoke:hover{background:var(--bad-bg);border-color:var(--bad)}
+.or-card[id],.or-balance-card[id],.or-details[id]{scroll-margin-top:88px}
 .or-note{margin:0;font-size:12.5px;line-height:1.68;color:var(--muted)}
 .or-code-box{border:1px solid var(--rule);border-radius:12px;overflow:hidden;
 background:var(--inset);min-width:0}
+.or-code-box.featured{border-color:var(--acc-line);box-shadow:var(--shadow-sm)}
 .or-code-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
 gap:8px 12px;padding:9px 14px;border-bottom:1px solid var(--rule);
-font:11.5px/1.4 var(--mono);color:var(--muted)}
+font:11.5px/1.45 var(--mono);color:var(--muted)}
+.or-code-box.featured .or-code-bar{background:var(--acc-soft);border-bottom-color:var(--acc-line);
+color:var(--ink)}
+.or-code-title{min-width:0;flex:1 1 180px;overflow-wrap:anywhere}
+.or-code-box.featured .or-code-title{font-weight:620;color:var(--ink)}
 .or-code-box pre{margin:0;padding:14px 16px;background:transparent;border:0;border-radius:0;
 font-size:12.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;
 word-break:break-word;user-select:all;-webkit-user-select:all}
+.or-code-box.featured pre{font-size:13px}
 .or-code-box pre code{background:transparent;padding:0;border:0;white-space:pre-wrap;
 overflow-wrap:anywhere;word-break:break-word}
-.or-copy{min-height:30px;padding:4px 10px;font:600 12px/1.3 var(--sans);flex:none}
+.or-copy{min-height:34px;padding:5px 12px;font:600 12px/1.3 var(--sans);flex:none}
+.or-copy:focus-visible,.or-group-head:focus-visible,.or-details>summary:focus-visible,
+.or-more-models>summary:focus-visible,.or-sheet:focus-visible{outline:2px solid var(--acc);
+outline-offset:2px}
 .or-copy[hidden]{display:none}
+.or-cmd-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.or-cmd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
+.or-cmd-span{grid-column:1/-1;min-width:0}
 .or-steps{list-style:none;margin:0;padding:0;counter-reset:or-step;display:grid;gap:18px}
 .or-step{padding-top:18px;border-top:1px solid var(--rule-soft);counter-increment:or-step;
-display:grid;gap:10px;min-width:0}
+display:grid;gap:12px;min-width:0}
+.or-card,.or-step{grid-template-columns:minmax(0,1fr)}
+.or-step,.or-card-sub,.or-note{min-width:0;overflow-wrap:anywhere}
+.or-card p code{white-space:normal;overflow-wrap:anywhere}
 .or-step:first-child{padding-top:0;border-top:0}
 .or-step h3{margin:0;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:620;
 line-height:1.45;letter-spacing:-.01em}
@@ -150,11 +168,14 @@ line-height:1.45;letter-spacing:-.01em}
 width:25px;height:25px;border-radius:50%;background:var(--cta);color:var(--on-cta);
 font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
 .or-step p{margin:0;font-size:13.5px;line-height:1.68;color:var(--muted)}
-.or-callout{padding:14px 16px;border-radius:12px;border:1px solid var(--acc-line);
-background:var(--acc-soft);font-size:13px;line-height:1.68;color:var(--ink)}
+.or-callout{padding:15px 17px;border-radius:12px;border:1px solid var(--acc-line);
+background:var(--acc-soft);font-size:13px;line-height:1.68;color:var(--ink);display:grid;gap:8px}
 .or-callout strong{color:var(--ink)}
-.or-callout p{margin:0 0 8px;font-size:13px;line-height:1.68;color:var(--ink)}
-.or-callout p:last-child{margin:0}
+.or-callout p{margin:0;font-size:13px;line-height:1.68;color:var(--ink)}
+.or-callout-title{font-size:13.5px;font-weight:650;color:var(--ink)}
+.or-guidance-list{margin:0;padding-left:18px;display:grid;gap:8px;font-size:13px;
+line-height:1.68;color:var(--ink)}
+.or-guidance-list li{margin:0}
 .or-sheet{overflow-x:auto;max-width:100%;min-width:0;border:1px solid var(--rule-soft);
 border-radius:12px}
 .or-table{width:100%;min-width:440px;border-collapse:collapse;font-size:13px}
@@ -260,7 +281,13 @@ background:var(--surface-subtle)}
 .or-more-models .or-sheet{border:0;border-radius:0 0 12px 12px}
 @media(max-width:960px){.or-grid{grid-template-columns:minmax(0,1fr)}
 .or-rail{position:static}}
+@media(max-width:760px){.or-cmd-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){.or-card,.or-balance-card,.or-issued{padding:20px 16px}
+.or-head .btn{min-height:44px}
+.or-code-bar{padding:10px 12px}
+.or-code-box pre{padding:12px 14px}
+.or-copy{min-height:44px;padding:8px 14px;font-size:13px}
+.or-callout{padding:14px 14px}
 .or-stats{grid-template-columns:minmax(0,1fr)}
 .or-key-actions{align-items:stretch}
 .or-key-actions form,.or-key-actions .btn{width:100%}
@@ -384,12 +411,21 @@ def _utc_time(ts: Any) -> str:
 
 
 def _code_box(title_en: str, title_zh: str, content: str, *,
-              copy_en: str = "Copy", copy_zh: str = "复制") -> str:
+              copy_en: str = "Copy", copy_zh: str = "复制",
+              featured: bool = False, box_id: str = "", span: bool = False) -> str:
+    classes = ["or-code-box"]
+    if featured:
+        classes.append("featured")
+    if span:
+        classes.append("or-cmd-span")
+    id_attr = f' id="{escape(box_id, quote=True)}"' if box_id else ""
+    desc_attr = f' aria-describedby="{escape(box_id, quote=True)}"' if box_id else ""
     return (
-        '<div class="or-code-box" data-code-box>'
-        '<div class="or-code-bar"><span>'
+        f'<div class="{" ".join(classes)}" data-code-box>'
+        f'<div class="or-code-bar"><span class="or-code-title"{id_attr}>'
         + label(title_en, title_zh, inline=True)
-        + '</span><button type="button" class="btn quiet or-copy" data-copy-code hidden>'
+        + '</span><button type="button" class="btn quiet '
+        f'or-copy" data-copy-code{desc_attr} hidden>'
         + label(copy_en, copy_zh, inline=True)
         + "</button></div>"
         + "<pre><code>"
@@ -442,19 +478,17 @@ def entry(cfg: Any, account: Optional[Mapping[str, Any]], store: Any) -> str:
         )
         + "</h2><p>"
         + label(
-            "Use offered OpenRouter models directly from your computer with a personal Fleet "
-            "key—no slot or Claude subscription required. CLI 0.2.26 verifies and saves your "
-            "key privately once per computer, launches your last used model, puts 10 recent "
-            "models first in /model, and sets the verified 1,048,576-token context window for "
-            "the Flash/Pro catalog. CLI 0.2.27 defaults fresh sessions to bypassPermissions "
-            "(use --permission-mode auto for auto mode), and CLI 0.2.30+ runs text-only by "
-            "default with ccfleet openrouter-images for image-capable models.",
-            "使用个人 Fleet 密钥在本机直接调用可选 OpenRouter 模型，无需槽位或 Claude 订阅。"
-            "CLI 0.2.26 会在每台电脑验证并私有保存密钥一次，启动时沿用上次使用的模型，"
-            "在 /model 中优先显示最近使用的 10 个模型，并为 Flash/Pro 目录自动配置经验证的 "
-            "1,048,576 token 上下文窗口。CLI 0.2.27 起新建会话默认使用 bypassPermissions"
-            "（加 --permission-mode auto 可切换 auto 模式）；CLI 0.2.30+ 默认纯文本会话，"
-            "支持图片的模型可用 ccfleet openrouter-images 启用图片输入。",
+            "Use compatible OpenRouter models directly from your computer with a personal Fleet "
+            "key—no slot or Claude subscription required. CLI 0.2.41+ accepts exact model IDs and "
+            "standard OpenRouter model page URLs with --model, verifies without inference via "
+            "--check, shows recent and suggested models in /model, defaults fresh sessions to "
+            "bypassPermissions (--permission-mode auto for auto mode), and uses "
+            "ccfleet openrouter-images for compatible image inputs.",
+            "使用个人 Fleet 密钥在本机直接调用兼容的 OpenRouter 模型，无需槽位或 Claude 订阅。"
+            "CLI 0.2.41+ 支持用 --model 传入精确模型 ID 或标准 OpenRouter 模型页链接，可通过 "
+            "--check 无推理校验，在 /model 中展示最近与推荐模型，新建会话默认使用 "
+            "bypassPermissions（加 --permission-mode auto 切换 auto 模式），并可用 "
+            "ccfleet openrouter-images 启用兼容的图片输入。",
             inline=True,
         )
         + '</p><div class="or-entry-actions">'
@@ -472,15 +506,20 @@ def _signed_out_page(cfg: Any) -> usersite.Outcome:
         + label("Sign in for OpenRouter", "登录以使用 OpenRouter", inline=True)
         + "</h1><p>"
         + bi(
-            "Use local Claude Code with offered OpenRouter models through your own personal "
+            "Use local Claude Code with compatible OpenRouter models through your own personal "
             f"Fleet credential at {code_base}—no slot or Claude subscription required. "
-            "In CLI 0.2.26+, enter your key once per computer and Fleet saves it in an "
-            "owner-only file after verification. Regular accounts pay actual OpenRouter cost "
-            "plus 5% from their Fleet wallet; the designated owner admin has a $0.00 Fleet "
-            "wallet charge. The shared provider key stays on the controller.",
-            f"通过你自己的个人 Fleet 密钥在本地 Claude Code 中使用可选 OpenRouter 模型，接口地址为 "
-            f"{code_base}，无需槽位或 Claude 订阅。在 CLI 0.2.26 及以上版本中，每台电脑只需"
-            "输入一次密钥，Fleet 验证后会保存在仅限本人可读的文件中。普通账户按 OpenRouter "
+            "In CLI 0.2.41+, pass exact model IDs or standard OpenRouter model page URLs with "
+            "<code>--model</code>, verify without inference via <code>--check</code>, and enter "
+            "your key once per computer so Fleet saves it in an owner-only file. Regular accounts "
+            "pay actual OpenRouter cost plus 5% from their Fleet wallet; the designated owner "
+            "admin has a $0.00 Fleet wallet charge. The "
+            "shared provider key stays on the controller.",
+            "通过你自己的个人 Fleet 密钥在本地 Claude "
+            "Code 中使用兼容的 OpenRouter 模型，接口地址为 "
+            f"{code_base}，无需槽位或 Claude 订阅。在 CLI 0.2.41+ 中，可用 <code>--model</code> "
+            "传入精确模型 ID 或标准 OpenRouter 模型页链接，通过 <code>--check</code> 无推理校验，"
+            "每台电脑只需输入一次密钥即可由 Fleet "
+            "保存在仅限本人可读的文件中。普通账户按 OpenRouter "
             "实际用量费加 5% 从 Fleet 余额扣费，指定的管理员账户 Fleet 余额扣费 $0.00；"
             "共享上游服务商密钥始终留在控制器端。",
             inline=True,
@@ -497,10 +536,11 @@ def _signed_out_page(cfg: Any) -> usersite.Outcome:
 
 
 def _model_rows(ordered_models: list[str], recent_set: set[str],
-                models: Mapping[str, tuple[Decimal, Decimal]]) -> str:
+                models: Mapping[str, tuple[Decimal, Decimal]],
+                *, labelled_by: str = "") -> str:
     rows = []
     for idx, slug in enumerate(ordered_models):
-        prompt, completion = models[slug]
+        rates = models.get(slug)
         tags = ""
         if idx == 0:
             if slug in recent_set:
@@ -521,30 +561,45 @@ def _model_rows(ordered_models: list[str], recent_set: set[str],
                 + label("Recent", "最近使用", inline=True)
                 + "</span>"
             )
+        if slug not in recent_set:
+            tags += (
+                '<span class="or-tag">'
+                + label("Suggested", "推荐", inline=True)
+                + "</span>"
+            )
         if slug in IMAGE_CONTEXT:
             tags += (
                 '<span class="or-tag">'
                 + label("Images", "支持图片", inline=True)
                 + "</span>"
             )
-        if prompt == 0 and completion == 0:
-            ceiling = label("Free ($0)", "免费 ($0)", inline=True)
+        if rates is None:
+            ceiling = label("OpenRouter live pricing", "OpenRouter 实时计费", inline=True)
         else:
-            ceiling = (
-                label("In ≤ ", "输入 ≤ ", inline=True)
-                + _rate_usd(prompt)
-                + " · "
-                + label("Out ≤ ", "输出 ≤ ", inline=True)
-                + _rate_usd(completion)
-            )
+            prompt, completion = rates
+            if prompt == 0 and completion == 0:
+                ceiling = label("Free ($0)", "免费 ($0)", inline=True)
+            else:
+                ceiling = (
+                    label("In ≤ ", "输入 ≤ ", inline=True)
+                    + _rate_usd(prompt)
+                    + " · "
+                    + label("Out ≤ ", "输出 ≤ ", inline=True)
+                    + _rate_usd(completion)
+                )
         rows.append(
             '<tr><td><div class="or-model-cell"><code>'
             + escape(slug)
             + f"</code>{tags}</div></td>"
             + f'<td class="num">{ceiling}</td></tr>'
         )
+    region_attr = (
+        f' role="region" tabindex="0" aria-labelledby="{escape(labelled_by, quote=True)}"'
+        if labelled_by
+        else ' role="region" tabindex="0"'
+    )
     return (
-        '<div class="or-sheet"><table class="or-table"><thead><tr><th scope="col">'
+        f'<div class="or-sheet"{region_attr}><table class="or-table"><thead><tr><th scope="col">'
         + label("Model ID", "模型 ID", inline=True)
         + '</th><th scope="col" class="num">'
         + label("Provider ceiling / 1M tokens", "服务商上限 / 1M tokens", inline=True)
@@ -982,7 +1037,7 @@ def page(service: Any, cfg: Any, account: Optional[Mapping[str, Any]],
     total_groups = int(overview["total_groups"])
     recent_receipts = overview["recent_receipts"]
 
-    recent_models = service.store.openrouter_recent_models(owner, service.models)
+    recent_models = service.store.openrouter_recent_models(owner, None)
     recent_set = set(recent_models)
     ordered_models = list(dict.fromkeys([*recent_models, *service.models]))
     default_model = ordered_models[0]
@@ -1040,6 +1095,7 @@ def page(service: Any, cfg: Any, account: Optional[Mapping[str, Any]],
                 issued,
                 copy_en="Copy key",
                 copy_zh="复制密钥",
+                box_id="or-issued-key",
             )
             + '<p class="or-note">'
             + bi(
@@ -1134,8 +1190,8 @@ def page(service: Any, cfg: Any, account: Optional[Mapping[str, Any]],
         + f"</div>{key_hint}{local_vs_revoke}</section>"
     )
 
-    # CLI 0.2.26 / 0.2.27 / 0.2.30+ Quick Start card
-    flash_pro_window = set(service.models) <= {
+    # CLI 0.2.41+ Project Launch & OpenRouter Model Discovery card
+    flash_pro_window = set(ordered_models) <= {
         "deepseek/deepseek-v4.1-flash",
         "deepseek/deepseek-v4-pro",
     }
@@ -1143,7 +1199,7 @@ def page(service: Any, cfg: Any, account: Optional[Mapping[str, Any]],
         '<section class="or-card" id="openrouter-cli">'
         '<div class="or-card-head"><h2>'
         + label("Run in local Claude Code", "在本机 Claude Code 中运行", inline=True)
-        + '</h2><span class="or-tag">CLI 0.2.26–0.2.30+</span></div>'
+        + '</h2><span class="or-tag default">CLI 0.2.41+</span></div>'
         '<p class="or-card-sub">'
         + bi(
             "No slot or Claude subscription needed. Enter your personal Fleet key once per "
@@ -1158,154 +1214,220 @@ def page(service: Any, cfg: Any, account: Optional[Mapping[str, Any]],
         + '</p><ol class="or-steps">'
         '<li class="or-step"><h3>'
         + label(
-            "Update to the signed stable CLI",
-            "升级至签名稳定版 CLI",
+            "Update to signed stable CLI 0.2.41+",
+            "升级至签名稳定版 CLI 0.2.41+",
             inline=True,
         )
         + "</h3>"
-        + _code_box("Terminal · Upgrade CLI", "终端 · 升级 CLI", "ccfleet update")
+        + _code_box(
+            "Terminal · Upgrade CLI",
+            "终端 · 升级 CLI",
+            "ccfleet update",
+            box_id="or-cmd-update",
+        )
         + '<p class="or-note">'
         + bi(
-            "CLI <code>0.2.26</code> added per-computer saved credentials (owner-only file) "
-            "and the verified 1,048,576-token context window for the Flash/Pro catalog. "
-            "CLI <code>0.2.27</code> sets fresh local OpenRouter sessions to native "
-            "<code>bypassPermissions</code> mode by default. CLI <code>0.2.30</code>+ "
-            "defaults <code>ccfleet openrouter</code> to text-only sessions and adds "
-            "<code>ccfleet openrouter-images</code> for image-capable models.",
-            "CLI <code>0.2.26</code> 新增每台电脑私有保存密钥及 Flash/Pro 目录经验证的 "
-            "1,048,576 token 上下文窗口；CLI <code>0.2.27</code> 起，新建本地 OpenRouter "
-            "会话默认以原生 <code>bypassPermissions</code> 模式启动；CLI <code>0.2.30</code>+ "
-            "默认以纯文本模式启动 <code>ccfleet openrouter</code>，并新增 "
-            "<code>ccfleet openrouter-images</code> 供支持图片的模型使用。",
+            "CLI <code>0.2.41</code> adds OpenRouter model discovery so <code>--model</code> "
+            "accepts both exact model IDs and standard OpenRouter model page URLs, while "
+            "<code>--check</code> verifies availability without inference. Also includes saved "
+            "owner-only credentials and the verified 1,048,576-token Flash/Pro window "
+            "(<code>0.2.26+</code>), default native <code>bypassPermissions</code> "
+            "(<code>0.2.27+</code>), and <code>ccfleet openrouter-images</code> for compatible "
+            "images (<code>0.2.30+</code>).",
+            "CLI <code>0.2.41</code> 新增 OpenRouter 模型发现，<code>--model</code> 同时接受"
+            "精确模型 ID 与标准 OpenRouter 模型页链接，<code>--check</code> 可无推理校验可用性。"
+            "同时包含每台电脑私有保存密钥与 Flash/Pro 经验证的 1,048,576 token 上下文窗口"
+            "（<code>0.2.26+</code>）、默认原生 <code>"
+            "bypassPermissions</code>（<code>0.2.27+</code>）"
+            "以及供兼容图片模型使用的 <code>ccfleet "
+            "openrouter-images</code>（<code>0.2.30+</code>）。",
             inline=True,
         )
         + "</p>"
         + '</li><li class="or-step"><h3>'
         + label(
-            "Start Claude Code in your project (enter key once per computer)",
-            "在项目目录启动 Claude Code（每台电脑输入一次密钥）",
+            "Launch in your project (URL, exact model ID, or /model picker)",
+            "在项目目录启动（模型页链接、精确 ID 或 /model 选择器）",
             inline=True,
         )
         + "</h3>"
+        + '<div class="or-cmd-stack">'
         + _code_box(
-            "Terminal · Launch (text-only default)",
-            "终端 · 启动（默认纯文本）",
+            "Terminal · Ready to copy · Launch by OpenRouter model URL (CLI 0.2.41+)",
+            "终端 · 直接复制 · 通过 OpenRouter 模型页链接启动（CLI 0.2.41+）",
+            f"ccfleet openrouter --model {EXAMPLE_MODEL_URL}",
+            copy_en="Copy command",
+            copy_zh="复制命令",
+            featured=True,
+            box_id="or-cmd-launch-url",
+        )
+        + _code_box(
+            "Terminal · Verify model availability & pricing (no inference)",
+            "终端 · 校验模型可用性与计费（不调用推理）",
+            f"ccfleet openrouter --check --model {EXAMPLE_MODEL_URL}",
+            box_id="or-cmd-check-url",
+        )
+        + _code_box(
+            "Terminal · Launch last used model or /model picker (text-only default)",
+            "终端 · 启动上次使用的模型或 /model 选择器（默认纯文本）",
             "ccfleet openrouter",
+            box_id="or-cmd-launch-default",
         )
-        + "<p>"
+        + "</div><p>"
         + bi(
-            "On first run, paste your personal Fleet key at the hidden prompt. Fleet verifies "
-            "it against <code>/openrouter/v1/models</code> and saves it in an owner-only file "
-            "(mode 0600); subsequent runs and <code>ccfleet openrouter --check</code> reuse "
-            "it automatically. If a saved key is revoked, an interactive terminal prompts for "
-            "a replacement.",
-            "首次运行时在隐藏提示中粘贴个人 Fleet 密钥。Fleet 通过 "
-            "<code>/openrouter/v1/models</code> 验证后会保存到仅限本人可读的文件（0600）；"
-            "后续启动和 <code>ccfleet openrouter --check</code> 均会自动复用。"
-            "若已保存的密钥被撤销，交互式终端会直接提示输入新密钥替换。",
+            "Run in your project folder. On first run, paste your personal Fleet key at the "
+            "hidden prompt—Fleet verifies it against <code>/openrouter/v1/models</code> and "
+            "saves it in an owner-only file (mode 0600) so subsequent runs and "
+            "<code>--check</code> reuse it automatically. You can pass either a standard "
+            "OpenRouter model page URL (such as <code>"
+            + escape(EXAMPLE_MODEL_URL)
+            + "</code>) or an exact model ID (such as <code>"
+            + escape(EXAMPLE_MODEL_ID)
+            + "</code>). If a saved key is revoked, an interactive terminal prompts for a "
+            "replacement.",
+            "在项目目录中运行。首次运行时在隐藏提示中粘贴个人 Fleet 密钥，Fleet 会通过 "
+            "<code>/openrouter/v1/models</code> 验证并保存到仅限本人可读的文件（0600），"
+            "后续启动与 <code>--check</code> 均会自动复用。<code>--model</code> 可传入标准 "
+            "OpenRouter 模型页链接（如 <code>"
+            + escape(EXAMPLE_MODEL_URL)
+            + "</code>）或精确模型 ID（如 <code>"
+            + escape(EXAMPLE_MODEL_ID)
+            + "</code>）。若已保存的密钥被撤销，交互式终端会直接提示输入新密钥替换。",
             inline=True,
         )
         + "</p>"
-        + '<div class="or-callout">'
-        + bi(
-            f"<p><strong>Model memory &amp; 1M context (CLI 0.2.26+):"
-            f"</strong> <code>ccfleet openrouter</code> starts your <strong>last used "
-            f"model</strong> (next default: <code>{escape(default_model)}</code>), "
-            f"<code>/model</code> switches models with your <strong>10 recent models "
-            f"first</strong>, and <code>--model</code> accepts any enabled model ID. The "
-            f"current Flash/Pro catalog has a verified <strong>1,048,576-token</strong> "
-            f"context window handled by the CLI.</p>"
-            f"<p><strong>Default permissions (CLI 0.2.27+):</strong> fresh "
-            f"local OpenRouter sessions start in native <code>bypassPermissions</code> mode "
-            f"by default—local edits and shell commands can run without approval prompts, "
-            f"while native managed policy still applies. Run "
-            f"<code>ccfleet openrouter --permission-mode auto</code> for a session using "
-            f"auto mode.</p>"
-            f"<p><strong>Text default &amp; image sessions (CLI 0.2.30+):</strong> "
-            f"<code>ccfleet openrouter</code> runs text-only by default (skipping image and "
-            f"PDF reads). Use <code>ccfleet openrouter-images</code> to enable inline PNG, "
-            f"JPEG, GIF or WebP images for one session on image-capable models; omitted "
-            f"attachments keep conversation history intact.</p>",
-            f"<p><strong>模型记忆与 1M 上下文（CLI 0.2.26+）：</strong>"
-            f"<code>ccfleet openrouter</code> 默认启动你<strong>上次使用的模型</strong>"
-            f"（下次默认：<code>{escape(default_model)}</code>），<code>/model</code> "
-            f"切换模型时将<strong>最近使用的 10 个模型排在最前</strong>，<code>--model</code> "
-            f"接受任意已启用的模型 ID。当前 Flash/Pro 目录由 CLI 自动配置经验证的 "
-            f"<strong>1,048,576 token</strong> 上下文窗口。</p>"
-            f"<p><strong>默认权限模式（CLI 0.2.27+）：</strong>新建本地 "
-            f"OpenRouter 会话默认以原生 <code>bypassPermissions</code> 模式启动——本地文件编辑"
-            f"与 shell 命令可无需逐次批准直接执行，同时原生托管策略依然生效。如需使用 auto "
-            f"模式，请运行 <code>ccfleet openrouter --permission-mode auto</code>。</p>"
-            f"<p><strong>默认纯文本与图片会话（CLI 0.2.30+）：</strong>"
-            f"<code>ccfleet openrouter</code> 默认以纯文本模式运行（跳过图片与 PDF 读取）。"
-            f"在支持图片的模型上使用 <code>ccfleet openrouter-images</code> 可为单次会话启用 "
-            f"PNG、JPEG、GIF 或 WebP 内联图片输入；未启用的附件会被替换为文本提示，"
-            f"保持对话历史完整。</p>",
+        + '<div class="or-callout" role="note" aria-labelledby="or-launch-guidance">'
+        + '<p class="or-callout-title" id="or-launch-guidance">'
+        + label(
+            "Tool support, availability & session defaults",
+            "工具支持、可用性与会话默认设置",
+            inline=True,
         )
-        + "</div>"
+        + "</p>"
+        + '<ul class="or-guidance-list"><li>'
+        + bi(
+            "<strong>Tool support &amp; availability:</strong> Local Claude Code relies on "
+            "tool calling to read/edit files and run commands. Choose OpenRouter models that "
+            "support <strong>tool calling</strong> and are currently <strong>available</strong> "
+            "upstream; models without tool support, offline routes, or incompatible endpoints "
+            "will fail or be rejected. Run <code>ccfleet openrouter --check</code> (alone or "
+            "with <code>--model</code>) to verify availability and pricing without inference.",
+            "<strong>工具支持与可用性：</strong>本地 Claude Code 依赖工具调用来读写文件和执行命令。"
+            "请选择支持<strong>工具调用（Tool calling）</strong>"
+            "且当前在上游<strong>可用</strong>的 "
+            "OpenRouter 模型；不支持工具调用、已下线或接口不兼容的模型会失败或被拒绝。运行 "
+            "<code>ccfleet openrouter --check</code>"
+            "（单独或配合 <code>--model</code>）可在不调用推理、"
+            "不产生费用的情况下先校验可用性与计费。",
+            inline=True,
+        )
+        + "</li><li>"
+        + bi(
+            f"<strong>Recent &amp; suggested picker + 1M context:</strong> "
+            f"<code>ccfleet openrouter</code> resumes your <strong>last used model</strong> "
+            f"(next default: <code>{escape(default_model)}</code>). Inside a session, "
+            f"<code>/model</code> displays your <strong>recent models</strong> (up to 10) first, "
+            f"followed by <strong>suggested models</strong>, while <code>--model</code> accepts "
+            f"any compatible exact ID or standard OpenRouter model page URL. The Flash/Pro "
+            f"catalog uses a verified <strong>1,048,576-token</strong> context window handled "
+            f"by the CLI.",
+            f"<strong>最近与推荐模型选择器及 1M 上下文：</strong><code>ccfleet openrouter</code> "
+            f"默认沿用你<strong>上次使用的模型</strong>（下次默认：<code>{escape(default_model)}</code>）。"
+            f"会话内 <code>/model</code> 会优先列出<strong>最近使用的模型</strong>（最多 10 个），"
+            f"随后显示<strong>推荐模型</strong>；<code>--model</code> 则接受任意兼容的精确模型 ID "
+            f"或标准 OpenRouter 模型页链接。Flash/Pro 目录由 CLI 自动配置经验证的 "
+            f"<strong>1,048,576 token</strong> 上下文窗口。",
+            inline=True,
+        )
+        + "</li><li>"
+        + bi(
+            "<strong>Permissions &amp; compatible images:</strong> Fresh sessions start in "
+            "native <code>bypassPermissions</code> mode by default (local edits and shell "
+            "commands run without approval prompts; native managed policy still applies—pass "
+            "<code>--permission-mode auto</code> for auto mode) and run text-only by default. "
+            "Run <code>ccfleet openrouter-images</code> (optionally with <code>--model</code>) "
+            "to enable inline PNG, JPEG, GIF or WebP images for one session on image-capable "
+            "models while keeping text history intact.",
+            "<strong>权限与兼容图片输入：</strong>新建会话默认以原生 "
+            "<code>bypassPermissions</code> 模式启动（本地文件编辑与 shell 命令无需逐次确认，"
+            "原生托管策略仍生效；如需 auto 模式请加 <code>"
+            "--permission-mode auto</code>），且默认纯文本。"
+            "在支持图片的模型上运行 <code>ccfleet "
+            "openrouter-images</code>（可配合 <code>--model</code>）"
+            "可为单次会话启用 PNG、JPEG、GIF 或 WebP 内联图片输入，同时保持文本历史完整。",
+            inline=True,
+        )
+        + "</li></ul></div>"
         + '</li><li class="or-step"><h3>'
         + label(
-            "Enable images, check catalog, switch modes, pick a model, or forget the local key",
-            "启用图片、查看目录、选择 auto 模式、指定模型或清除本地密钥",
+            "Images, verification, permissions, exact IDs & local key",
+            "图片输入、无推理校验、权限模式、精确 ID 与清除本地密钥",
             inline=True,
         )
         + "</h3>"
+        + '<div class="or-cmd-grid">'
         + _code_box(
-            "Terminal · Enable images for one session (CLI 0.2.30+)",
-            "终端 · 单次会话启用图片输入（CLI 0.2.30+）",
+            "Images · Compatible models (CLI 0.2.30+)",
+            "图片 · 支持图片的模型（CLI 0.2.30+）",
             "ccfleet openrouter-images",
+            box_id="or-cmd-images",
         )
         + _code_box(
-            "Terminal · Check catalog & pricing (reuses saved key, no inference)",
-            "终端 · 查看模型与计费（复用本地密钥，不产生费用）",
+            "Verify · Key & picker (no inference)",
+            "校验 · 密钥与模型列表（不调用推理）",
             "ccfleet openrouter --check",
+            box_id="or-cmd-check",
         )
         + _code_box(
-            "Terminal · Start in auto permission mode (CLI 0.2.27+)",
-            "终端 · 以 auto 权限模式启动（CLI 0.2.27+）",
+            "Permissions · Auto mode (CLI 0.2.27+)",
+            "权限 · auto 模式（CLI 0.2.27+）",
             "ccfleet openrouter --permission-mode auto",
+            box_id="or-cmd-auto",
         )
         + _code_box(
-            "Terminal · Launch an enabled model ID directly",
-            "终端 · 指定已启用的模型 ID 启动",
+            "Exact ID · Direct model launch",
+            "精确 ID · 直接指定模型启动",
             f"ccfleet openrouter --model {example_model}",
+            box_id="or-cmd-exact-id",
         )
         + _code_box(
             "Terminal · Remove saved local key on this computer",
             "终端 · 删除本机保存的密钥副本",
             "ccfleet openrouter --forget-key",
+            box_id="or-cmd-forget",
+            span=True,
         )
-        + '<p class="or-note">'
+        + '</div><p class="or-note">'
         + bi(
             "<code>--forget-key</code> removes only the saved local file on this computer; "
             "use <strong>Revoke access</strong> above to invalidate the key on Fleet. "
             "Use <code>ccfleet claude</code> for your private Claude subscription slots. "
             "OpenRouter supports text, local Claude Code tools, and (with "
-            "<code>ccfleet openrouter-images</code> on marked models) inline images; choose "
-            "models with tool-calling support.",
+            "<code>ccfleet openrouter-images</code> on image-capable models) inline images; "
+            "choose models with tool-calling support.",
             "<code>--forget-key</code> 仅删除本机保存的密钥文件；如需在 Fleet 服务端立即作废，"
             "请使用上方的<strong>撤销密钥</strong>。自有 Claude 订阅槽位请继续使用 "
             "<code>ccfleet claude</code>。OpenRouter 支持文本、本地 Claude Code 工具，"
-            "并在标注支持图片的模型上通过 <code>ccfleet openrouter-images</code> 支持内联图片；"
+            "并在支持图片的模型上通过 <code>ccfleet openrouter-images</code> 支持内联图片；"
             "请选择兼容工具调用的模型。",
             inline=True,
         )
         + "</p></li></ol></section>"
     )
 
-    # Offered models & recent-10 catalog card
+    # Recent & suggested models picker card
     visible_models = ordered_models[:10]
     overflow_models = ordered_models[10:]
     recent_summary = (
         label(
-            f"{len(ordered_models)} offered · {len(recent_models)} recent",
-            f"共 {len(ordered_models)} 个模型 · {len(recent_models)} 个最近使用",
+            f"{len(ordered_models)} in picker · {len(recent_models)} recent",
+            f"选择器共 {len(ordered_models)} 个 · {len(recent_models)} 个最近使用",
             inline=True,
         )
         if recent_models
         else label(
-            f"{len(ordered_models)} offered",
-            f"共 {len(ordered_models)} 个可用模型",
+            f"{len(ordered_models)} suggested",
+            f"共 {len(ordered_models)} 个推荐模型",
             inline=True,
         )
     )
@@ -1321,37 +1443,59 @@ def page(service: Any, cfg: Any, account: Optional[Mapping[str, Any]],
         overflow_html = (
             '<details class="or-more-models"><summary>'
             + label(
-                f"Show {len(overflow_models)} more offered models",
-                f"展开其余 {len(overflow_models)} 个可用模型",
+                f"Show {len(overflow_models)} more suggested models",
+                f"展开其余 {len(overflow_models)} 个推荐模型",
                 inline=True,
             )
             + "</summary>"
-            + _model_rows(overflow_models, recent_set, service.models)
+            + _model_rows(
+                overflow_models, recent_set, service.models, labelled_by="or-models-heading"
+            )
             + "</details>"
         )
     models_card = (
         '<section class="or-card" id="openrouter-models">'
-        '<div class="or-card-head"><h2>'
-        + label("Offered models", "可用模型", inline=True)
+        '<div class="or-card-head"><h2 id="or-models-heading">'
+        + label("Recent & suggested models", "最近与推荐模型", inline=True)
         + f'</h2><div class="or-badges"><span class="or-tag">{recent_summary}</span>'
         + f"{window_badge}</div></div>"
         '<p class="or-card-sub">'
         + bi(
-            "Ordered like <code>/model</code> in CLI 0.2.26+: up to 10 recently used models "
-            "appear first, followed by the remaining catalog, and <code>--model</code> accepts "
-            "any enabled model ID below. The current Flash/Pro catalog uses a verified "
-            "1,048,576-token context window handled by the CLI. Ceilings cap upstream provider "
-            "pricing; actual billing uses OpenRouter’s reported generation cost.",
-            "排序与 CLI 0.2.26+ 的 <code>/model</code> 一致：最近使用的最多 10 个模型排在最前，"
-            "其余模型按目录顺序排列，<code>--model</code> 接受下方任意已启用模型 ID。"
-            "当前 Flash/Pro 目录由 CLI 自动处理经验证的 1,048,576 token 上下文窗口。"
-            "价格上限用于限制上游服务商最高单价；实际按 OpenRouter 报告的生成费用结算。",
+            "Ordered like the <code>/model</code> picker in CLI 0.2.41+: up to 10 recently used "
+            "models appear first, followed by suggested models. You are not limited to this list—"
+            "pass any compatible OpenRouter exact model ID or standard model page URL (such as "
+            f"<code>{escape(EXAMPLE_MODEL_URL)}</code>) to <code>--model</code>, and verify "
+            "availability without inference using <code>--check</code>. The Flash/Pro catalog "
+            "uses a verified 1,048,576-token context window handled by the CLI. Ceilings cap "
+            "upstream provider pricing; actual billing uses OpenRouter’s reported generation cost.",
+            "排序与 CLI 0.2.41+ 的 <code>/model</code>"
+            " 选择器一致：最近使用的最多 10 个模型排在最前，"
+            "随后列出推荐模型。可用范围不仅限于此表——可向 <code>--model</code> 传入任意兼容的 "
+            "OpenRouter 精确模型 ID 或标准模型页链接（例如 <code>"
+            f"{escape(EXAMPLE_MODEL_URL)}</code>），"
+            "并先用 <code>--check</code> 无推理校验可用性。Flash/Pro 目录由 CLI 自动处理经验证的 "
+            "1,048,576 token 上下文窗口。价格上限用于限制上游服务商最高单价；实际按 OpenRouter "
+            "报告的生成费用结算。",
             inline=True,
         )
         + "</p>"
-        + _model_rows(visible_models, recent_set, service.models)
+        + _model_rows(
+            visible_models, recent_set, service.models, labelled_by="or-models-heading"
+        )
         + overflow_html
-        + "</section>"
+        + '<p class="or-note">'
+        + bi(
+            'Browse additional models on the <a href="https://openrouter.ai/models" '
+            'rel="noopener noreferrer">OpenRouter models directory</a>; pick models with '
+            "<strong>tool calling</strong> support (and image input when launching "
+            "<code>ccfleet openrouter-images</code>).",
+            '可在 <a href="https://openrouter.ai/models" '
+            'rel="noopener noreferrer">OpenRouter 模型目录</a> '
+            "发现更多模型；请选择支持<strong>工具调用</strong>的模型（使用 "
+            "<code>ccfleet openrouter-images</code> 时还需支持图片输入）。",
+            inline=True,
+        )
+        + "</p></section>"
     )
 
     # Usage & receipts card
@@ -1590,14 +1734,16 @@ def page(service: Any, cfg: Any, account: Optional[Mapping[str, Any]],
         )
         + "</p><p>"
         + bi(
-            "Personal model recency &amp; context: only settled requests for your own Fleet "
-            "account update your 10-model recent list. CLI <code>0.2.26</code>+ starts with "
-            "your last used offered model, shows 10 recent models first in <code>/model</code>, "
-            "and configures the verified 1,048,576-token context window for the Flash/Pro "
-            "catalog.",
-            "个人最近模型与上下文：只有你自己账户的已结算请求会更新最近 10 个模型列表。"
-            "CLI <code>0.2.26</code>+ 会自动以上次使用的可用模型启动，在 <code>/model</code> "
-            "中优先显示最近 10 个模型，并为 Flash/Pro 目录自动配置经验证的 1,048,576 token "
+            "Personal model recency &amp; discovery: only settled requests for your own Fleet "
+            "account update your 10-model recent list. CLI <code>0.2.41</code>+ starts with your "
+            "last used model, displays recent and suggested models in <code>/model</code>, "
+            "accepts exact model IDs and standard OpenRouter model page URLs via "
+            "<code>--model</code>, and configures the verified 1,048,576-token context window "
+            "for the Flash/Pro catalog.",
+            "个人最近模型与发现：只有你自己账户的已结算请求会更新最近 10 个模型列表。"
+            "CLI <code>0.2.41</code>+ 会自动以上次使用的模型启动，在 <code>/model</code> "
+            "中展示最近与推荐模型，支持用 <code>--model</code> 传入精确模型 ID 或标准 "
+            "OpenRouter 模型页链接，并为 Flash/Pro 目录自动配置经验证的 1,048,576 token "
             "上下文窗口。",
             inline=True,
         )
@@ -1671,14 +1817,18 @@ def page(service: Any, cfg: Any, account: Optional[Mapping[str, Any]],
         )
         + "</p><p>"
         + bi(
-            "<strong>Insufficient credit (HTTP 402) or model rejected:</strong> Regular "
-            "accounts need enough available Fleet credit to cover the pre-dispatch hold "
-            "(actual cost + 5%; top up via <a href=\"/account/topup\">Add credit</a>). Run "
-            "<code>ccfleet openrouter --check</code> to see currently enabled model IDs.",
-            "<strong>余额不足（HTTP 402）或模型不可用：</strong>普通账户需有足够的可用 "
+            "<strong>Insufficient credit (HTTP 402) or model unavailable / rejected:</strong> "
+            "Regular accounts need enough available Fleet credit to cover the pre-dispatch hold "
+            "(actual cost + 5%; top up via <a href=\"/account/topup\">Add credit</a>). If a "
+            "discovered model fails or is rejected, verify that it supports tool calling and is "
+            "currently available upstream by running "
+            "<code>ccfleet openrouter --check --model &lt;id-or-url&gt;</code> (no inference) "
+            "or <code>ccfleet openrouter --check</code>.",
+            "<strong>余额不足（HTTP 402）或模型不可用／被拒绝：</strong>普通账户需有足够的可用 "
             "Fleet 余额以覆盖请求前预留（实际费用 + 5%，可通过"
-            "<a href=\"/account/topup\">充值余额</a>充值）。运行 "
-            "<code>ccfleet openrouter --check</code> 查看当前启用的模型 ID。",
+            "<a href=\"/account/topup\">充值余额</a>充值）。若指定的模型失败或被拒绝，请运行 "
+            "<code>ccfleet openrouter --check --model &lt;id-or-url&gt;</code>（不调用推理）"
+            "或 <code>ccfleet openrouter --check</code>，确认模型支持工具调用且当前在上游可用。",
             inline=True,
         )
         + "</p></div></details>"
@@ -1691,9 +1841,9 @@ def page(service: Any, cfg: Any, account: Optional[Mapping[str, Any]],
         "<h1>OpenRouter</h1>"
         '<p class="sub">'
         + label(
-            "Run offered OpenRouter models in local Claude Code with your private Fleet "
+            "Run compatible OpenRouter models in local Claude Code with your private Fleet "
             "credential—no slot required.",
-            "使用个人 Fleet 密钥在本机 Claude Code 中调用可选 OpenRouter 模型，无需槽位。",
+            "使用个人 Fleet 密钥在本机 Claude Code 中调用兼容的 OpenRouter 模型，无需槽位。",
             inline=True,
         )
         + '</p></div><a class="btn quiet" href="/docs/library/docs/public-gateway.html#openrouter">'
