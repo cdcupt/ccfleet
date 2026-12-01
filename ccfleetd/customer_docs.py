@@ -1396,13 +1396,7 @@ def _openrouter_cli_guide() -> str:
             '<code>CCFLEET_OPENROUTER_TOKEN</code> 仅覆盖当前单次进程。</p>',
         )
         + _copy_pre(
-            "ccfleet update\n"
-            "ccfleet openrouter --model https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017\n"
-            "ccfleet openrouter --check --model https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017\n"
-            "ccfleet openrouter\n"
-            "ccfleet openrouter-images\n"
-            "ccfleet openrouter --check\n"
-            "ccfleet openrouter --forget-key"
+            "ccfleet openrouter --model https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017"
         )
         + bi(
             '<p>In CLI <code>0.2.41</code>+, <code>--model</code> accepts both exact '
