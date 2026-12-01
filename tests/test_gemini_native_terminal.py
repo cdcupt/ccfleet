@@ -614,12 +614,16 @@ DESKTOP_TOOLS = [
 ]
 
 
-def desktop_body(text="hello", response=None):
+CHAT_ONE = "11111111-1111-4111-8111-111111111111"
+CHAT_TWO = "22222222-2222-4222-8222-222222222222"
+
+
+def desktop_body(text="hello", response=None, *, chat=CHAT_ONE):
     contents = [{"role": "user", "parts": [{"text": text}]}]
     if response is not None:
-        contents.append({"role": "model", "parts": [{"functionCall": {"name": "read_file"}}]})
+        contents.append({"role": "model", "parts": [{"functionCall": {"name": "read_file", "args": {"Path": "/x"}}}]})
         contents.append({"role": "user", "parts": [{"functionResponse": response}]})
-    return {"contents": contents, "tools": DESKTOP_TOOLS}
+    return {"contents": contents, "tools": DESKTOP_TOOLS, "labels": {"cascade_id": chat}}
 
 
 def test_endpoint_accepts_the_desktop_app_credential():
@@ -770,7 +774,8 @@ class FakeSession:
 def test_conversation_key_separates_desktop_chats():
     key = terminal.conversation_key(desktop_body("first chat"))
     assert key and key == terminal.conversation_key(desktop_body("first chat"))
-    assert key != terminal.conversation_key(desktop_body("another chat"))
+    assert key == terminal.conversation_key(desktop_body("different words", chat=CHAT_ONE))
+    assert key != terminal.conversation_key(desktop_body("first chat", chat=CHAT_TWO))
     assert terminal.conversation_key({"contents": [], "tools": DESKTOP_TOOLS}) == ""
 
 
@@ -788,7 +793,7 @@ def test_desktop_rebinds_the_connection_when_the_chat_changes(monkeypatch, tmp_p
     desktop.dispatch(path, desktop_body("chat one"))
     assert len(made) == 1, "one chat keeps one connection"
     assert made[0].paths == [path, path]
-    desktop.dispatch(path, desktop_body("chat two"))
+    desktop.dispatch(path, desktop_body("chat one", chat=CHAT_TWO))
     assert len(made) == 2, "a different chat gets its own slot conversation"
     assert made[0].closed.is_set(), "the previous chat's connection is released"
     desktop.close()
@@ -853,7 +858,7 @@ def test_desktop_serves_a_continuation_while_another_chat_waits(monkeypatch, tmp
     desktop.dispatch(path, desktop_body("chat one"))
     first = made[0]
     first.turn_open = "t" * 32
-    waiter = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat two")))
+    waiter = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat one", chat=CHAT_TWO)))
     waiter.start()
     time.sleep(0.4)
     assert len(made) == 1, "the switch waits for the running turn"
@@ -884,7 +889,7 @@ def test_desktop_releases_a_failed_connection_before_reconnecting(monkeypatch, t
     monkeypatch.setattr(terminal.Desktop, "_connect",
                         lambda self: made.append(FakeSession()) or made[-1])
     desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
-    path = "v1beta/models/gemini:streamGenerateContent"
+    path = "/v1beta/models/gemini:streamGenerateContent"
     desktop.dispatch(path, desktop_body("chat one"))
     first = made[0]
     first.closed.set()  # the slot reported a fatal error
@@ -899,11 +904,11 @@ def test_desktop_waits_for_an_admitted_request(monkeypatch, tmp_path):
     monkeypatch.setattr(terminal.Desktop, "_connect",
                         lambda self: made.append(SlowSession()) or made[-1])
     desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
-    path = "v1beta/models/gemini:streamGenerateContent"
+    path = "/v1beta/models/gemini:streamGenerateContent"
     first = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat one")))
     first.start()
     assert made[0].entered.wait(5)
-    second = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat two")))
+    second = threading.Thread(target=desktop.dispatch, args=(path, desktop_body("chat one", chat=CHAT_TWO)))
     second.start()
     time.sleep(0.4)
     assert len(made) == 1, "an admitted request keeps its conversation"
@@ -920,7 +925,7 @@ def test_desktop_refuses_requests_after_it_is_closed(monkeypatch, tmp_path):
     monkeypatch.setattr(terminal.Desktop, "_connect",
                         lambda self: made.append(FakeSession()) or made[-1])
     desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
-    path = "v1beta/models/gemini:streamGenerateContent"
+    path = "/v1beta/models/gemini:streamGenerateContent"
     desktop.dispatch(path, desktop_body("chat one"))
     desktop.close()
     with pytest.raises(RuntimeError):
@@ -1004,7 +1009,7 @@ def test_desktop_close_is_not_blocked_by_a_connection(monkeypatch, tmp_path):
 
     def attempt():
         try:
-            desktop.dispatch("v1beta/models/gemini:streamGenerateContent",
+            desktop.dispatch("/v1beta/models/gemini:streamGenerateContent",
                              desktop_body("chat one"))
         except Exception as exc:  # noqa: BLE001 - the type is what the test checks
             outcome.append(type(exc).__name__)
@@ -1032,7 +1037,7 @@ def test_desktop_opens_one_connection_for_overlapping_requests(monkeypatch, tmp_
 
     monkeypatch.setattr(terminal.Desktop, "_connect", connect)
     desktop = terminal.Desktop(["paired-transport"], tmp_path, tmp_path)
-    path = "v1beta/models/gemini:streamGenerateContent"
+    path = "/v1beta/models/gemini:streamGenerateContent"
     results = []
 
     def attempt():
@@ -1097,3 +1102,206 @@ def test_drop_releases_a_relay_that_stops_reading(tmp_path):
     assert time.monotonic() - started < 10, "teardown must not wait on the pipe"
     assert proc.poll() is not None, "the relay is terminated"
     assert desktop.session is None
+
+
+def test_desktop_rejects_late_results_and_never_dials_for_them(tmp_path, monkeypatch):
+    desktop = terminal.Desktop([], tmp_path, tmp_path)
+    connected = []
+    monkeypatch.setattr(desktop, "_connect", lambda: connected.append(1) or FakeSession())
+    route = "/v1beta/models/gemini:streamGenerateContent"
+    result = desktop_body(response={"name": "read_file", "response": {}}, chat=CHAT_TWO)
+    with pytest.raises(ValueError, match="inactive desktop chat"):
+        desktop.dispatch(route, result)
+    assert not connected
+    desktop.dispatch(route, desktop_body())
+    first = desktop.session
+    with pytest.raises(ValueError, match="inactive desktop chat"):
+        desktop.dispatch(route, result)
+    assert first.paths == [route] and desktop.session is first
+    desktop.close()
+
+
+def test_desktop_unknown_identity_and_title_requests_never_open_a_slot(tmp_path, monkeypatch):
+    desktop = terminal.Desktop([], tmp_path, tmp_path)
+    monkeypatch.setattr(desktop, "_connect", lambda: pytest.fail("unexpected slot connection"))
+    route = "/v1beta/models/gemini:streamGenerateContent"
+    for key in (None, "", "not-a-chat-id"):
+        with pytest.raises(ValueError, match="conversation identifier"):
+            desktop.dispatch(route, desktop_body(chat=key))
+    title = desktop_body()
+    title.pop("tools")
+    title.pop("labels")
+    assert terminal.AUX_TEXT in desktop.dispatch(route, title)[1].decode()
+    with pytest.raises(ValueError, match="invalid model route"):
+        desktop.dispatch("/invalid", desktop_body())
+
+
+def test_switch_timeout_preserves_held_request(tmp_path, monkeypatch):
+    desktop = terminal.Desktop([], tmp_path, tmp_path)
+    first = FakeSession()
+    first.turn_open = "active"
+    desktop.key, desktop.session = CHAT_ONE, first
+    monkeypatch.setattr(terminal, "SWITCH_WAIT", 0)
+    monkeypatch.setattr(desktop, "_connect", lambda: pytest.fail("forced slot switch"))
+    with pytest.raises(ValueError, match="still using"):
+        desktop.dispatch("/v1beta/models/gemini:streamGenerateContent", desktop_body(chat=CHAT_TWO))
+    assert desktop.session is first and not first.closed.is_set()
+    desktop.close()
+
+
+def test_idless_result_requires_the_original_request_and_call(tmp_path, monkeypatch):
+    monkeypatch.setattr(terminal.secrets, "token_hex", lambda _: "t" * 32)
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    route = "/v1beta/models/gemini:streamGenerateContent"
+    session.feed({"turn": "t" * 32, "call": "current", "name": "read_file", "args": {"Path": "/x"}})
+    session.dispatch(route, desktop_body())
+    before = session.relay.stdin.getvalue()
+    result = {"name": "read_file", "response": {"output": "ok"}}
+    changed_args = desktop_body(response=result)
+    changed_args["contents"][-2]["parts"][0]["functionCall"]["args"] = {"Path": "/other"}
+    for mismatch in (desktop_body("another user turn", result), changed_args,
+                     desktop_body(response={"response": {}})):
+        with pytest.raises(ValueError, match="operation result"):
+            session.dispatch(route, mismatch)
+    assert session.pending["call"] == "current" and before == session.relay.stdin.getvalue()
+    session.feed({"turn": "t" * 32, "answer": "finished"})
+    assert "finished" in session.dispatch(route, desktop_body(response=result))[1].decode()
+    with pytest.raises(ValueError, match="cached local operation already ended"):
+        session.dispatch(route, desktop_body())
+
+
+def test_duplicate_idless_scope_still_settles_by_name_and_history(tmp_path, monkeypatch):
+    """A repeated scope must not strand the turn: the app echoes no call id."""
+    monkeypatch.setattr(terminal.secrets, "token_hex", lambda _: "t" * 32)
+    seen = set()
+    route = "/v1beta/models/gemini:streamGenerateContent"
+    for call in ("old", "new"):
+        session = terminal.Session(relay(), tmp_path, tmp_path, pump=False, call_scopes=seen)
+        session.feed({"turn": "t" * 32, "call": call, "name": "read_file", "args": {"Path": "/x"}})
+        session.dispatch(route, desktop_body())
+    assert session.pending["reused_scope"] is True
+    session.feed({"turn": "t" * 32, "answer": "done"})
+    payload = session.dispatch(
+        route, desktop_body(response={"name": "read_file", "response": {}}))[1].decode()
+    assert "done" in payload
+    assert session.pending is None
+
+
+def test_desktop_profile_is_exclusive_and_reopens(tmp_path):
+    profile = tmp_path / "desktop"
+    with terminal.locked_desktop_profile(profile):
+        with pytest.raises(ValueError, match="existing Fleet desktop session"), terminal.locked_desktop_profile(profile):
+            pytest.fail("second desktop launcher acquired the same profile")
+    with terminal.locked_desktop_profile(profile):
+        assert profile.stat().st_mode & 0o777 == 0o700
+
+
+@pytest.mark.parametrize("status,expected", [(7, 7), (-15, 143), (0, 0)])
+def test_desktop_propagates_the_gui_exit_status(tmp_path, monkeypatch, status, expected):
+    monkeypatch.setattr(terminal.sys, "platform", "darwin")
+    monkeypatch.setattr(terminal.subprocess, "run", lambda *a, **kw: None)
+    monkeypatch.setattr(terminal, "endpoint", lambda _: contextlib.nullcontext(("local", "key")))
+    # The Linux test host lacks /private/tmp.
+    monkeypatch.setattr(terminal.tempfile, "TemporaryDirectory",
+                        lambda **kw: contextlib.nullcontext(str(tmp_path)))
+    monkeypatch.setattr(terminal, "child", lambda *a, **kw: contextlib.nullcontext(
+        SimpleNamespace(poll=lambda: status)))
+    assert terminal.run_desktop(tmp_path, [], profile=tmp_path / "profile") == expected
+
+
+def test_desktop_reports_each_failed_connection_once(tmp_path, monkeypatch):
+    desktop = terminal.Desktop([], tmp_path, tmp_path)
+    monkeypatch.setattr(desktop, "_connect", FakeSession)
+    route = "/v1beta/models/gemini:streamGenerateContent"
+    for problem in ("first loss", "second loss"):
+        desktop.dispatch(route, desktop_body())
+        desktop.session.failure = problem
+        desktop.session.closed.set()
+        assert desktop.failure() == problem
+        assert desktop.failure() is None
+    desktop.close()
+
+
+def test_paired_slot_busy_greeting_is_recognized():
+    from ccfleet_agent import workspace_io
+    read_end, write_end = os.pipe()
+    with os.fdopen(write_end, "wb") as out:
+        out.write(workspace_io.frame(b"E", b"The Antigravity slot is already in use."))
+    with os.fdopen(read_end, "rb") as stream, pytest.raises(terminal.BusySlot, match="already in use"):
+        terminal.handshake(stream)
+
+
+def test_busy_response_is_distinct_from_a_bad_request():
+    def busy(path, body):
+        raise terminal.BusySlot("already occupied")
+
+    with terminal.endpoint(busy) as (url, key):
+        client = http.client.HTTPConnection("127.0.0.1", int(url.rsplit(":", 1)[1]), timeout=5)
+        client.request("POST", "/test", body=b"{}", headers={"Authorization": "Bearer " + key})
+        response = client.getresponse()
+        assert response.status == 409
+        assert b"paired Mac is busy" in response.read()
+        client.close()
+
+
+def test_desktop_profile_refuses_symlink_without_changing_target(tmp_path):
+    target = tmp_path / "different-directory"
+    target.mkdir()
+    target.chmod(0o750)
+    link = tmp_path / "profile"
+    link.symlink_to(target, target_is_directory=True)
+    with pytest.raises(OSError), terminal.locked_desktop_profile(link):
+        pytest.fail("opened an unrelated directory")
+    assert target.stat().st_mode & 0o777 == 0o750
+
+
+def test_loopback_rejects_conflicting_credentials():
+    from email.message import Message
+    headers = Message()
+    headers["X-Goog-Api-Key"] = "test-key"
+    headers["Authorization"] = "Bearer another-key"
+    assert not terminal.authorized(headers, "test-key")
+
+
+def test_tool_scope_bookkeeping_stops_growing_at_capacity(tmp_path, monkeypatch):
+    monkeypatch.setattr(terminal, "MAX_CALL_SCOPES", 1)
+    monkeypatch.setattr(terminal.secrets, "token_hex", lambda _: "turn")
+    scopes = {"prior-scope"}
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False, call_scopes=scopes)
+    session.feed({"turn": "turn", "call": "current", "name": "read_file", "args": {"Path": "/x"}})
+    route = "/v1beta/models/gemini:streamGenerateContent"
+    session.dispatch(route, desktop_body())
+    assert scopes == {"prior-scope"} and session.pending["reused_scope"]
+    # A reused scope must not strand the turn: the desktop app echoes no call id,
+    # so the result still settles by name, arguments and history.
+    session.feed({"turn": "turn", "answer": "finished"})
+    payload = session.dispatch(
+        route, desktop_body(response={"name": "read_file", "response": {}}))[1].decode()
+    assert "finished" in payload
+    assert session.pending is None
+
+
+@pytest.mark.parametrize("prompt,expected", [
+    ("\nFix timeout https://example.test/991820 a@example.test", "Fix timeout"),
+    ("请检查  /tmp/private  登录流程", "请检查 登录流程"),
+    ("api_key: example", "New chat"),
+    ("", "New chat"),
+    ("One two three four five six seven eight nine", "One two three four five six…"),
+])
+def test_desktop_titles_are_local_and_bounded(tmp_path, monkeypatch, prompt, expected):
+    desktop = terminal.Desktop([], tmp_path, tmp_path)
+    monkeypatch.setattr(desktop, "_connect", lambda: pytest.fail("title opened a slot"))
+    request = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+               "systemInstruction": {"parts": [{"text": "Generate a concise title."}]}}
+    reply = desktop.dispatch("/v1beta/models/gemini:streamGenerateContent", request)
+    candidate = json.loads(reply[1].decode().removeprefix("data: "))["candidates"][0]
+    assert candidate["content"]["parts"] == [{"text": expected}]
+
+
+def test_unsupported_attachment_never_replays_an_older_prompt(tmp_path, monkeypatch):
+    desktop = terminal.Desktop([], tmp_path, tmp_path)
+    monkeypatch.setattr(desktop, "_connect", lambda: pytest.fail("attachment opened a slot"))
+    request = desktop_body("earlier prompt")
+    request["contents"].append({"role": "user", "parts": [{"inlineData": {}}]})
+    with pytest.raises(ValueError, match="accepts text"):
+        desktop.dispatch("/v1beta/models/gemini:streamGenerateContent", request)
