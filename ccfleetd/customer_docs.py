@@ -52,9 +52,12 @@ letter-spacing:-.028em;font-weight:500;color:var(--ink);text-wrap:balance}
 .hero-demo{min-width:0;margin:0;
 animation:cf-rise .6s var(--ease) .09s both}
 .demo-card{background:var(--panel);border:1px solid var(--rule);border-radius:14px;
-overflow:hidden;box-shadow:var(--shadow)}
+overflow:hidden;box-shadow:var(--shadow);
+transition:transform .28s var(--ease),box-shadow .28s var(--ease),border-color .22s var(--ease)}
+.demo-card:hover{border-color:var(--acc-line);transform:translateY(-2px);box-shadow:var(--shadow-lg)}
 .demo-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
-padding:14px 20px;background:var(--cta);color:var(--on-cta)}
+padding:14px 20px;background:var(--surface-subtle);color:var(--ink);
+border-bottom:1px solid var(--rule-soft)}
 .demo-head b{font-family:var(--mono);font-size:16.5px;letter-spacing:-.01em}
 .demo-body{padding:8px 20px 20px}
 .demo-meta{font-size:13px;color:var(--muted);margin:10px 0 4px}
@@ -132,8 +135,8 @@ font-size:.88em;font-weight:620;line-height:1.55;background:var(--surface-subtle
 box-shadow:0 1px 0 var(--rule);white-space:nowrap}
 
 /* Document pages: each section a card, the text at a readable width. */
-.doc .card,.how .card{padding:8px 30px 26px}
-.doc .card>h2:first-child,.how .card>h2:first-child{margin-top:20px}
+.doc .card,.how .card{padding:24px 30px 26px}
+.doc .card>h2:first-child,.how .card>h2:first-child{margin-top:0}
 .card h3{margin:16px 0 6px}
 .card[id]{scroll-margin-top:110px}
 .guide-jumps{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px;font-size:14px}
@@ -151,14 +154,17 @@ border:1px solid var(--rule);border-radius:var(--radius-md);background:var(--pan
 white-space:nowrap}
 .doc-table-scroll tbody th{background:none;color:var(--ink);font-size:13.5px;font-weight:640;
 text-transform:none;letter-spacing:0;white-space:nowrap}
-.doc .card .bi h2:first-child,.how .card .bi h2:first-child{margin-top:20px}
+.doc .card .bi h2:first-child,.how .card .bi h2:first-child{margin-top:0}
 .doc .bi p,.how .bi p{overflow-wrap:anywhere}
 .hero .bi>.copy-en+.copy-zh h1{font-family:var(--sans);font-size:clamp(30px,4vw,44px);
 line-height:1.18;font-weight:660}
+body[data-language="zh"] .hero h1{font-size:clamp(32px,3.6vw,44px);line-height:1.26;
+letter-spacing:-.015em;text-wrap:wrap}
 .how .diagram>.bi>.copy-en+.copy-zh{border-top:1px solid var(--rule);padding-top:12px}
 .technical-overview{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;
 align-items:center;padding:24px 28px;margin:0 0 28px;border:1px solid var(--rule);
-border-left:3px solid var(--acc-brand);border-radius:var(--radius);background:var(--inset)}
+border-left:3px solid var(--acc-brand);border-radius:0 var(--radius) var(--radius) 0;
+background:var(--inset)}
 .technical-overview h2{font-family:var(--serif);font-size:22px;font-weight:500;
 margin:0 0 6px;letter-spacing:-.015em}
 .technical-overview p{margin:0;max-width:66ch;color:var(--muted);font-size:14.5px}
@@ -212,10 +218,12 @@ align-items:start}
 
 @media (max-width:980px){.hero{grid-template-columns:minmax(0,1fr);gap:32px}
 .how{grid-template-columns:minmax(0,1fr)}.how .diagram{position:static}}
+@media (max-width:820px){.home-trial{grid-template-columns:minmax(0,1fr);justify-items:start;
+gap:10px}}
 @media (max-width:640px){.features,.two,.next{grid-template-columns:minmax(0,1fr)}
 .hero{padding:8px 0 16px;gap:24px}.hero-top{margin-bottom:12px}
 .hero .lead{margin:16px 0 20px}
-.home-trial{grid-template-columns:minmax(0,1fr);justify-items:start;padding:18px;gap:8px}
+.home-trial{padding:18px;gap:8px}
 .technical-overview{grid-template-columns:minmax(0,1fr);gap:16px;padding:20px}
 .doc-disclosure>summary{padding:16px 18px;font-size:14.5px}
 .doc-disclosure>.disclosure-body,.doc-disclosure>.routing-guide{padding:4px 18px 20px}
@@ -1464,7 +1472,8 @@ def _client_tools() -> str:
             "problems. Starting in CLI <code>0.2.34</code>, <code>ccfleet doctor "
             "--connection</code> samples HTTPS and Claude route readiness (five samples by "
             "default; add <code>--samples 20 --interval 15</code> for intermittent issues and "
-            "<code>--symptom slow-start|stream-stalled|disconnect|other</code>) and saves a "
+            '<code class="code-wrap">--symptom slow-start|stream-stalled|disconnect|other'
+            "</code>) and saves a "
             "local connection report JSON file with zero model requests. "
             "The support report is a new local file, not an upload. It omits "
             "prompts, file contents, local paths, tokens and account email; review it "
@@ -1474,7 +1483,8 @@ def _client_tools() -> str:
             "<p>Doctor 区分安装、配对、连接和账号状态问题。自 CLI <code>0.2.34</code> 起，"
             "<code>ccfleet doctor --connection</code> 会采样 HTTPS 与 Claude 路由就绪状态"
             "（默认五次；间歇性问题可加 <code>--samples 20 --interval 15</code> 及 "
-            "<code>--symptom slow-start|stream-stalled|disconnect|other</code>），"
+            '<code class="code-wrap">--symptom slow-start|stream-stalled|disconnect|other'
+            "</code>），"
             "在本地保存连接诊断 JSON 报告且不调用模型。"
             "诊断报告只写入新的本地文件，不会"
             "上传，也不包含提示、文件内容、本地路径、token 或账号邮箱；请先检查再分享。显示"
@@ -2251,11 +2261,11 @@ def guide(
                  + bi('<h2>Choosing a slot and its rate</h2>', '<h2>选择槽位与价格</h2>')
                  + _public_slot_catalogue(wallet_enabled) + _available_slot_browsing(wallet_enabled)
                  + _rental_pricing_details(wallet_enabled) + '</div>')
-    body += _subscription_rental_details(cfg)
     if getattr(cfg, "devin_trial_enabled", False) and not getattr(cfg, "broker_only", False):
         from . import trial_routes
 
-        body = trial_routes.guide() + body
+        body += trial_routes.guide()
+    body += _subscription_rental_details(cfg)
     return _page("/docs/guide", "getting started", body, viewer=viewer)
 
 
@@ -2566,11 +2576,11 @@ def how_it_works(
         '<p>ISP 槽位可以使用独立获准的出口代理，'
         '与上游的 HTTPS 仍通过隧道保持加密。账号页在选择槽位前展示相同的信息。</p>',
     ) + '</div></details></div>'
-    body += _subscription_rental_details(cfg)
     if getattr(cfg, "devin_trial_enabled", False) and not getattr(cfg, "broker_only", False):
         from . import trial_routes
 
-        body = trial_routes.guide() + body
+        body += trial_routes.guide()
+    body += _subscription_rental_details(cfg)
     return _page("/docs/how-it-works", "how it works", body, width="", viewer=viewer)
 
 
@@ -2709,11 +2719,11 @@ def terms(
         body += ('<div class="card" id="rental-pricing">'
                  + bi('<h2>Per-machine rental rates</h2>', '<h2>逐台主机的出租价格</h2>')
                  + _rental_pricing_details(wallet_enabled) + '</div>')
-    body += _subscription_rental_details(cfg, terms=True)
     if getattr(cfg, "devin_trial_enabled", False) and not getattr(cfg, "broker_only", False):
         from . import trial_routes
 
-        body = trial_routes.guide() + body
+        body += trial_routes.guide()
+    body += _subscription_rental_details(cfg, terms=True)
     return _page("/docs/terms", "terms", body, viewer=viewer)
 
 

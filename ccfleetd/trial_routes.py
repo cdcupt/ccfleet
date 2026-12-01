@@ -63,13 +63,16 @@ COPY_COMMAND_CSP = "'sha256-" + base64.b64encode(
 TRIAL_CSS = """
 .trial-page{max-width:1100px;margin:0 auto;min-width:0}
 .trial-page p{max-width:70ch}
-.trial-back{display:inline-flex;font-size:13px;text-decoration:none;margin-bottom:24px}
+.trial-back{display:inline-flex;align-items:center;gap:7px;min-height:36px;
+font-size:13.5px;font-weight:600;color:var(--muted);text-decoration:none;margin-bottom:20px}
+.trial-back:hover{color:var(--acc);text-decoration:underline;text-underline-offset:.2em}
 .trial-hero{margin-bottom:32px;max-width:760px}
 .trial-eyebrow{color:var(--acc);font-size:12px;font-weight:700;letter-spacing:.08em;
 text-transform:uppercase;margin:0 0 10px}
 .trial-hero h1{font-family:var(--serif);font-size:clamp(34px,4.4vw,48px);font-weight:500;
 line-height:1.1;letter-spacing:-.028em;margin:0 0 16px;max-width:20ch}
-.trial-hero>p:last-child{font-size:16px;line-height:1.7;color:var(--muted);margin:0;max-width:62ch}
+.trial-hero p:not(.trial-eyebrow){font-size:16px;line-height:1.7;color:var(--muted);
+margin:0;max-width:62ch}
 .trial-status{display:flex;align-items:flex-start;gap:12px;border:1px solid var(--acc-line);
 background:var(--acc-soft);border-radius:14px;padding:18px 22px;margin-bottom:22px}
 .trial-status-dot{width:9px;height:9px;border-radius:50%;background:var(--acc);
@@ -132,7 +135,8 @@ padding-top:17px}
 .trial-budget-notes div{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .trial-budget-notes dt,.trial-budget-notes dd{font-size:12px;margin:0}
 .trial-budget-notes dt{color:var(--muted)}
-.trial-budget-notes dd{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.trial-budget-notes dd{font-weight:600;text-align:right;font-variant-numeric:tabular-nums;
+white-space:nowrap;flex-shrink:0}
 .trial-allowance .trial-reset{font-size:12px;line-height:1.7;color:var(--muted);margin:17px 0 0}
 .trial-side-note{padding:20px 24px;font-size:13px;color:var(--muted)}
 .trial-side-note strong{display:block;color:var(--ink);font-size:13px;margin-bottom:6px}
@@ -150,7 +154,7 @@ border-radius:14px}
 .trial-steps{padding:0 22px}.trial-panel-heading{padding:22px}.trial-allowance{padding:22px}}
 @media(max-width:700px){.trial-grid{grid-template-columns:minmax(0,1fr)}
 .trial-hero{margin-bottom:24px}.trial-back{margin-bottom:20px}
-.trial-hero h1{max-width:22ch}.trial-hero>p:last-child{font-size:15px}
+.trial-hero h1{max-width:22ch}.trial-hero p:not(.trial-eyebrow){font-size:15px}
 .trial-status{padding:16px}.trial-step{padding:22px 0}
 .trial-allowance h2{font-size:34px}.trial-side-note{padding:16px 4px 0}
 .trial-command-bar{padding:9px 11px}.trial-command pre{padding:14px;font-size:11px}
@@ -168,7 +172,7 @@ def entry(cfg, *, compact=False):
         section_class, button_class = "home-trial", "btn"
         title = label("Daily Devin trial", "每日 Devin 试用", inline=True)
     else:
-        section_class, button_class = "card", "btn primary"
+        section_class, button_class = "card trial-entry", "btn primary"
         title = action
     return (
         f'<section class="{section_class}"><h2>{title}</h2><p>'
@@ -230,7 +234,7 @@ def guide():
 
 
 def privacy():
-    return bi(
+    return '<section class="trial-privacy">' + bi(
         "<p><b>Optional Devin trial:</b> the limited trial uses a Fleet-managed provider "
         "account, unlike private paid slots with your own provider sign-in. Your local Claude "
         "Code sends the current request and its included conversation/tool history to Fleet "
@@ -251,7 +255,7 @@ def privacy():
         "<p>Fleet 会收到原始请求；转发给 Devin 前，桥接会省略已知格式的助手私有思考及签名，"
         "保留可见文本、本地工具历史和轮次顺序。只有私有思考的助手轮次会替换为明确的桥接说明。"
         "思考过程无法延续，回答可能因此改变。</p>",
-    )
+    ) + "</section>"
 
 
 def _trial_status(title, title_zh, detail, detail_zh, *, tone="", alert=False):
@@ -434,7 +438,8 @@ def page(runtime, cfg, account, session_id, *, token="", failed=False, revoked=F
     global_limit = allowance["global_token_limit"]
     reset = dt.datetime.fromtimestamp(allowance["resets_at"], dt.timezone.utc).isoformat()
     body = (
-        '<div class="trial-page"><a class="trial-back" href="/account">← '
+        '<div class="trial-page"><a class="trial-back" href="/account">'
+        '<span aria-hidden="true">←</span>'
         + label("Your slots", "我的槽位", inline=True)
         + '</a><header class="trial-hero"><p class="trial-eyebrow">'
         + label("A small daily trial", "每日限额试用", inline=True)
