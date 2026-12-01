@@ -28,6 +28,7 @@ is never replayed.
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import hashlib
 import hmac
 import json
@@ -45,6 +46,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -67,6 +69,8 @@ TRANSCRIPT_LIMIT = 8 * 1024 * 1024
 REPLAY_LIMIT = 8
 REPLAY_AGE = 300.0
 MAX_REMOTE_TOOLS = 8
+# Keep only digests. At capacity, a tool result needs its explicit call ID.
+MAX_CALL_SCOPES = 65536
 CONVERSATION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}")
 BENIGN_TOOLS = frozenset(
@@ -81,7 +85,7 @@ DESKTOP_IDENTITY = (
 )
 DESKTOP_MODEL = "gemini-3.8-flash"
 # One slot conversation at a time: switching chats waits this long for the
-# previous chat's turn before its connection is replaced.
+# previous chat's turn before the waiting request is refused.
 SWITCH_WAIT = 600.0
 # The slot allows three seconds for a worker to exit after its transport closes,
 # so a replacement connection may be refused for that long.
@@ -94,6 +98,10 @@ HANDSHAKE_WAIT = 10.0
 CLOSE_WAIT = 1.0
 
 
+class BusySlot(ValueError):
+    """The paired Mac already has an active native conversation."""
+
+
 def require(condition: Any, message: str) -> None:
     if not condition:
         raise ValueError(message)
@@ -102,9 +110,9 @@ def require(condition: Any, message: str) -> None:
 def authorized(headers: Any, key: str) -> bool:
     """The interactive CLI sends ``X-Goog-Api-Key``; the desktop app sends a bearer token."""
     keys = headers.get_all("X-Goog-Api-Key", [])
-    if keys:
-        return len(keys) == 1 and hmac.compare_digest(keys[0], key)
     bearers = headers.get_all("Authorization", [])
+    if keys:
+        return not bearers and len(keys) == 1 and hmac.compare_digest(keys[0], key)
     if len(bearers) != 1 or not bearers[0].startswith("Bearer "):
         return False
     return hmac.compare_digest(bearers[0][len("Bearer "):], key)
@@ -161,29 +169,36 @@ def write_json(path: Path, data: dict) -> None:
     os.chmod(path, 0o600)
 
 
-def parts(body: dict) -> list:
-    return [p for c in body.get("contents", []) for p in c.get("parts", [])]
-
-
 def declarations(body: dict) -> dict:
     return {d["name"]: d for t in body.get("tools", []) for d in t.get("functionDeclarations", [])}
 
 
-def function_responses(body: dict) -> list:
-    return [p["functionResponse"] for p in parts(body) if "functionResponse" in p]
+def history_digest(contents: list) -> str:
+    raw = json.dumps(contents, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def continues(pending: dict, outcome: dict) -> bool:
-    """A tool result continues the held call.
-
-    The interactive CLI echoes the call id. The desktop app returns the result
-    for the single outstanding call without one, so the name decides.
-    """
-    call = outcome.get("id")
-    if call:
-        return call == pending["call"]
-    name = outcome.get("name")
-    return not name or name == pending["name"]
+def continues(pending: dict, outcome: dict, contents: list) -> bool:
+    """Bind an id-less desktop result to the exact request and tool invocation."""
+    if "id" in outcome:
+        return (outcome["id"] == pending["call"]
+                and outcome.get("name", pending["name"]) == pending["name"])
+    if outcome.get("name") != pending["name"] or len(contents) < 2:
+        return False
+    previous = contents[-2]
+    calls = [p["functionCall"] for p in previous.get("parts", []) if "functionCall" in p]
+    if previous.get("role") != "model" or len(calls) != 1 or not isinstance(calls[0], dict):
+        return False
+    call = calls[0]
+    # A reused scope does not by itself refuse the result: the desktop app never
+    # echoes a call id, so refusing would strand the turn until the watchdog. The
+    # name, argument and history checks below still reject a stale or foreign one.
+    return (
+        call.get("id", pending["call"]) == pending["call"]
+        and call.get("name") == pending["name"]
+        and call.get("args") == pending["args"]
+        and history_digest(contents[:-2]) == pending.get("history")
+    )
 
 
 def entry_time(entry: dict) -> float:
@@ -205,12 +220,45 @@ def is_continuation(body: dict) -> bool:
 
 def latest_user_text(body: dict) -> str:
     for content in reversed(body.get("contents", [])):
-        if content.get("role") != "user":
-            continue
-        texts = [p["text"] for p in content.get("parts", []) if isinstance(p.get("text"), str)]
-        if texts:
-            return "\n".join(texts).strip()
+        if content.get("role") == "user":
+            parts = content.get("parts", [])
+            if any("inlineData" in p or "fileData" in p for p in parts):
+                raise ValueError("this slot session accepts text and local file tools only")
+            return "\n".join(p["text"] for p in parts if isinstance(p.get("text"), str)).strip()
     return ""
+
+
+def desktop_title(body: dict) -> str:
+    """Make the app's sidebar title locally, without recording the prompt."""
+    line = next((s.strip() for s in latest_user_text(body).splitlines() if s.strip()), "")
+    # Omit addresses, path-like strings, long identifiers and credential assignments.
+    if re.search(r"(?i)\b(password|passphrase|secret|token|api[ _-]?key)\s*[:=]", line):
+        return "New chat"
+    words = []
+    for word in line.split():
+        word = word.strip("`*_#[]()<>")
+        if (not word or any(mark in word for mark in ("/", "@", "\\", "="))
+                or re.search(r"\d{6}|[A-Za-z0-9_-]{24,}|(?i:sk-|ghp_|github_pat_|AIza)", word)):
+            continue
+        words.append(word)
+    text = " ".join(words).rstrip(".,!?;:，。！？；：")
+    if not text:
+        return "New chat"
+    width = cut = 0
+    for index, char in enumerate(text):
+        if unicodedata.combining(char):
+            increment = 0
+        else:
+            increment = 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+        width += increment
+        if width <= 31:
+            cut = index + 1
+        if width > 32:
+            prefix = text[:cut]
+            if text[cut].isascii() and text[cut].isalnum() and " " in prefix:
+                prefix = prefix.rsplit(" ", 1)[0]
+            return prefix.rstrip() + "…"
+    return text
 
 
 SCHEMA_TYPES = {
@@ -342,7 +390,11 @@ def endpoint(dispatch: Any):
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
                 self.wfile.write(payload)
-            except (ValueError, OSError, KeyError, TypeError, EOFError, queue.Empty) as exc:
+            except BusySlot:
+                with contextlib.suppress(OSError):
+                    self.send_error(409, "The paired Mac is busy. Finish its active conversation.")
+            except (ValueError, OSError, KeyError, TypeError, AttributeError, RuntimeError,
+                    EOFError, queue.Empty) as exc:
                 if diagnostic_path() is not None:
                     print(f"native terminal request failed: {exc}", file=sys.stderr, flush=True)
                 with contextlib.suppress(OSError):
@@ -426,7 +478,8 @@ def client_environment(profile: Path, scratch: Path, url: str, key: str) -> dict
 class Session:
     """Loopback model endpoint for the client's agy; one paired slot session."""
 
-    def __init__(self, relay: Any, project: Path, profile: Path, *, pump: bool = True) -> None:
+    def __init__(self, relay: Any, project: Path, profile: Path, *, pump: bool = True,
+                 call_scopes: Optional[set] = None) -> None:
         self.relay = relay
         self.model_status: Optional[Path] = None
         self.project = project
@@ -444,6 +497,7 @@ class Session:
         self.declared: dict = {}
         self.hello_sent = False
         self.replays: dict = {}
+        self.call_scopes = call_scopes
         self.replay_order: list = []
         self._started = False
         if pump:
@@ -593,6 +647,10 @@ class Session:
         ).hexdigest()
         cached = self.replays.get(digest)
         if cached is not None and time.time() - cached[0] < REPLAY_AGE:
+            if cached[2] is not None:
+                with self.state_lock:
+                    require(self.pending is not None and self.pending["call"] == cached[2],
+                            "the cached local operation already ended")
             return cached[1]
         tools = select_tools(decls)
         require(tools, "the connecting client did not declare the expected tools")
@@ -601,17 +659,22 @@ class Session:
         self.declared = tools
         with self.state_lock:
             pending = dict(self.pending) if self.pending else None
-        responses = function_responses(body)
-        if pending and responses and is_continuation(body) and continues(pending, responses[-1]):
-            outcome = responses[-1].get("response")
+        continuation = is_continuation(body)
+        contents = body.get("contents", [])
+        results = contents[-1]["parts"] if continuation else []
+        if (pending and len(results) == 1
+                and continues(pending, results[0]["functionResponse"], contents)):
+            outcome = results[0]["functionResponse"].get("response")
             require(isinstance(outcome, dict), "invalid tool result")
             turn = pending["turn"]
             with self.state_lock:
+                require(self.pending is not None and self.pending["call"] == pending["call"],
+                        "the local operation already ended")
                 self.pending = None
                 self.denial = None
             self._send_result(turn, pending["call"], outcome)
             event = self._take(turn)
-        elif is_continuation(body):
+        elif continuation:
             # The call was already released (denial, watchdog or interruption), so
             # this result has no turn to continue. Report it instead of replaying
             # the previous prompt as a fresh turn.
@@ -670,6 +733,16 @@ class Session:
                 event = self._take(turn)
                 continue
             args = complete_args(event["name"], self.declared[event["name"]], event["args"])
+            history = history_digest(contents)
+            reused_scope = False
+            if self.call_scopes is not None:
+                # An older result can be retried even after a slot reconnect. If two
+                # calls are indistinguishable, only their original ID can settle one.
+                scope = history_digest([conversation_key(body), history, event["name"], args])
+                reused_scope = (len(self.call_scopes) >= MAX_CALL_SCOPES
+                                or scope in self.call_scopes)
+                if not reused_scope:
+                    self.call_scopes.add(scope)
             response = sse(
                 {
                     "functionCall": {
@@ -686,9 +759,11 @@ class Session:
                     "call": event["call"],
                     "name": event["name"],
                     "args": args,
+                    "history": history,
+                    "reused_scope": reused_scope,
                     "at": time.time(),
                 }
-            self._remember(digest, response)
+            self._remember(digest, response, event["call"])
             return response
 
     def _hello(self, tools: dict) -> None:
@@ -764,8 +839,10 @@ class Session:
             self.relay.stdin.write(len(raw).to_bytes(4, "big") + raw)
             self.relay.stdin.flush()
 
-    def _remember(self, digest: str, response: tuple) -> None:
-        self.replays[digest] = (time.time(), response)
+    def _remember(self, digest: str, response: tuple, call: Optional[str] = None) -> None:
+        if digest in self.replays:
+            self.replay_order.remove(digest)
+        self.replays[digest] = (time.time(), response, call)
         self.replay_order.append(digest)
         while len(self.replay_order) > REPLAY_LIMIT:
             self.replays.pop(self.replay_order.pop(0), None)
@@ -913,7 +990,15 @@ def handshake(stream: Any, stopped: Any = None, timeout: float = HANDSHAKE_WAIT)
             data.extend(chunk)
         return bytes(data)
 
-    size = int.from_bytes(filled(4), "big")
+    header = filled(4)
+    if header[:1] == b"E":
+        # The slot dispatcher can refuse the connection before native-v1 starts.
+        size = int.from_bytes(header[1:] + filled(1), "big")
+        busy = b"The Antigravity slot is already in use."
+        if size == len(busy) and filled(size) == busy:
+            raise BusySlot("the paired Mac is already in use")
+        raise ValueError("the paired Mac refused the desktop session")
+    size = int.from_bytes(header, "big")
     require(0 < size <= LIMIT, "invalid frame size")
     data = json.loads(filled(size))
     require(isinstance(data, dict), "invalid frame")
@@ -944,19 +1029,10 @@ def terminate(proc: Any) -> None:
 
 
 def conversation_key(body: dict) -> str:
-    """Which desktop chat sent this request.
-
-    The app sends a chat's whole history every turn, so its opening user message
-    identifies the chat. An auxiliary request carries no user turn and returns "".
-    """
-    for content in body.get("contents", []):
-        if content.get("role") != "user":
-            continue
-        for part in content.get("parts", []):
-            text = part.get("text")
-            if isinstance(text, str) and text.strip():
-                return hashlib.sha256(text.strip().encode()).hexdigest()[:32]
-    return ""
+    """Desktop sends the UI conversation UUID in its GenAI request labels."""
+    labels = body.get("labels")
+    key = labels.get("cascade_id") if isinstance(labels, dict) else None
+    return key if isinstance(key, str) and CONVERSATION.fullmatch(key) else ""
 
 
 class Desktop:
@@ -973,6 +1049,7 @@ class Desktop:
         self.profile = profile
         self.project = project
         self.session: Optional[Session] = None
+        self.call_scopes: set = set()
         self.key = ""
         self.binding = threading.Lock()
         self.inflight = 0
@@ -998,7 +1075,7 @@ class Desktop:
         except BaseException:
             terminate(relay)
             raise
-        return Session(relay, self.project, self.profile)
+        return Session(relay, self.project, self.profile, call_scopes=self.call_scopes)
 
     def _reconnect(self) -> Session:
         """Open a replacement, giving the slot time to release the previous worker."""
@@ -1059,14 +1136,15 @@ class Desktop:
                     return session
                 if self.connecting:
                     wait = True          # one connection at a time
-                elif session is not None and not self._idle(session) \
-                        and time.monotonic() <= deadline:
+                elif session is not None and not self._idle(session):
                     wait = True          # this chat has to finish first
                 else:
                     if session is not None:
                         self._drop()
                     self.connecting = True
             if wait:
+                if time.monotonic() >= deadline:
+                    raise BusySlot("another desktop chat is still using the slot")
                 time.sleep(0.2)
                 continue
             # Connect without the lock: closing the session must not wait for a
@@ -1091,31 +1169,34 @@ class Desktop:
                     return existing
                 self.session = fresh
                 self.key = key
+                self.reported = False
                 self.inflight += 1
                 return fresh
 
     def dispatch(self, path: str, body: dict) -> tuple:
+        require(ROUTE.fullmatch(path), "invalid model route")
+        continuation = is_continuation(body)
         key = conversation_key(body)
-        if not key and self.session is None:
-            # Titling arrives before any chat and needs no connection of its own.
-            require(ROUTE.fullmatch(path), "invalid model route")
+        if not continuation and not declarations(body):
+            instruction = body.get("systemInstruction", {})
+            if not key and any("title" in str(p.get("text", "")).lower()
+                               for p in instruction.get("parts", [])):
+                return sse({"text": desktop_title(body)})
+            require(not key, "the desktop chat did not supply workspace tools")
             return sse({"text": AUX_TEXT})
-        if is_continuation(body):
-            # A tool result belongs to the turn already in flight, whichever chat
-            # sent it, so it must never wait for a chat switch to finish.
+        if not continuation and not latest_user_text(body):
+            require(not key, "the desktop chat did not supply a text prompt")
+            return sse({"text": AUX_TEXT})
+        require(bool(key), "desktop request has no valid conversation identifier")
+        if continuation:
             with self.binding:
                 session = self.session
-                if session is not None and not session.closed.is_set():
-                    self.inflight += 1
-                else:
-                    session = None
-            if session is not None:
-                try:
-                    return session.dispatch(path, body)
-                finally:
-                    with self.binding:
-                        self.inflight -= 1
-        session = self._admit(key or self.key)
+                if (self.stopped or session is None or session.closed.is_set()
+                        or key != self.key):
+                    raise ValueError("the tool result belongs to an inactive desktop chat")
+                self.inflight += 1
+        else:
+            session = self._admit(key)
         try:
             return session.dispatch(path, body)
         finally:
@@ -1138,6 +1219,23 @@ class Desktop:
             self._drop()
 
 
+@contextlib.contextmanager
+def locked_desktop_profile(profile: Path):
+    """Only one launcher may supply the gateway for an Electron profile."""
+    profile.mkdir(parents=True, mode=0o700, exist_ok=True)
+    fd = os.open(profile, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        require(os.fstat(fd).st_uid == os.getuid(), "the desktop profile has a different owner")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("close the existing Fleet desktop session before reopening") from None
+        os.fchmod(fd, 0o700)
+        yield
+    finally:
+        os.close(fd)
+
+
 def run_desktop(app: Any, command: list, profile: Optional[Path] = None) -> int:
     """Client role: Google's Antigravity desktop chat, model turns on the slot.
 
@@ -1156,40 +1254,42 @@ def run_desktop(app: Any, command: list, profile: Optional[Path] = None) -> int:
         check=True,
     )
     profile = Path(profile) if profile else desktop_profile()
-    profile.mkdir(parents=True, mode=0o700, exist_ok=True)
-    os.chmod(profile, 0o700)
     desktop = Desktop(command, profile, Path.home())
     lost = False
-    try:
-        with endpoint(desktop.dispatch) as (url, key), tempfile.TemporaryDirectory(
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(locked_desktop_profile(profile))
+        stack.callback(desktop.close)
+        url, key = stack.enter_context(endpoint(desktop.dispatch))
+        scratch = stack.enter_context(tempfile.TemporaryDirectory(
             prefix="ccfleet-desktop-client-", dir="/private/tmp"
-        ) as scratch:
-            env = desktop_environment(profile, Path(scratch), url, key)
-            print(
-                "CCFleet Antigravity desktop: model turns run on your paired slot, and "
-                "Google's app keeps the files on this Mac. Ask in the app window.",
-                flush=True,
-            )
-            with child(
-                [
-                    str(app / "Contents/MacOS/Antigravity"),
-                    "--user-data-dir=" + str(profile / "ui"),
-                ],
-                cwd=str(profile),
-                env=env,
-            ) as gui:
-                while gui.poll() is None:
-                    problem = desktop.failure()
-                    if problem is not None:
-                        # One chat's link may drop without ending the app session.
-                        print(
-                            f"\nA paired slot connection was lost: {problem}",
-                            file=sys.stderr,
-                        )
-                        lost = True
-                    time.sleep(0.2)
-    finally:
-        desktop.close()
+        ))
+        env = desktop_environment(profile, Path(scratch), url, key)
+        print(
+            "CCFleet Antigravity desktop: model turns run on your paired slot, and "
+            "Google's app keeps the files on this Mac. Ask in the app window.",
+            flush=True,
+        )
+        with child(
+            [
+                str(app / "Contents/MacOS/Antigravity"),
+                "--user-data-dir=" + str(profile / "ui"),
+            ],
+            cwd=str(profile),
+            env=env,
+        ) as gui:
+            while (exit_code := gui.poll()) is None:
+                problem = desktop.failure()
+                if problem is not None:
+                    # One chat's link may drop without ending the app session.
+                    print(
+                        f"\nA paired slot connection was lost: {problem}",
+                        file=sys.stderr,
+                    )
+                    lost = True
+                time.sleep(0.2)
+    if exit_code:
+        print(f"Antigravity exited with status {exit_code}.", file=sys.stderr)
+        return exit_code if exit_code > 0 else 128 - exit_code
     return 2 if lost else 0
 
 
