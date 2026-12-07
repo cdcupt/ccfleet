@@ -65,13 +65,13 @@ def test_walkthrough_explains_local_execution_remote_identity_and_fresh_continua
 def test_launch_retrieval_and_web_limits_are_explicit_without_claiming_no_network():
     page = document()
     command = next(code for code in page.codes if code.startswith("--permission-mode"))
-    assert shlex.split(command) == ["--permission-mode", "bypassPermissions",
+    assert shlex.split(command) == ["--permission-mode", "default",
                                     "--disallowedTools", "WebSearch,WebFetch"]
     for phrase in (
         "It lasts 30 days across daily resets", "A GET does not rotate it",
         "Explicit replacement revokes the old key immediately",
         "Older random keys cannot be redisplayed", "Project instructions", "optional --safe-mode",
-        "without individual approval prompts", "Saved settings are unchanged",
+        "normal Claude Code permission checks", "Saved settings are unchanged",
         "preserve its existing private key", "No new key or Claude /login is needed",
         "plain outer WebSearch description is not the same as its nested Anthropic server-tool request",
         "Fleet does not drop them or pretend they ran", "not a blanket ban on networking",

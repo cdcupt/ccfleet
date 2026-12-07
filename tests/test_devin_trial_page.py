@@ -58,7 +58,7 @@ def context():
     }
     return SimpleNamespace(
         allowance=allowance,
-        runtime=SimpleNamespace(allowance=lambda account: allowance.copy(), launch_key=lambda account: ""),
+        runtime=SimpleNamespace(worker_state=lambda: "ready", allowance=lambda account: allowance.copy(), launch_key=lambda account: ""),
         cfg=replace(Config(), public_url="https://fleet.invalid/", cookie_secret="c" * 32),
         account={"id": "alice"}, session_id="session-alice",
     )
@@ -98,7 +98,7 @@ def test_key_creation_has_visible_success_and_copyable_command(context):
     token = "cct_" + "a" * 64
     markup = render(context, token=token)
     assert markup.index("Trial key created") < markup.index("Set up in three steps")
-    assert "Copy and save the command in step 2." in markup
+    assert "Follow step 2 to launch Devin." in markup
     assert "This command stays available here when you sign in" in markup
     command = html.unescape(re.search(r"<pre><code>(.*?)</code></pre>", markup)[1])
     words = shlex.split(command)
@@ -108,7 +108,7 @@ def test_key_creation_has_visible_success_and_copyable_command(context):
     executable = words.index("claude")
     assert words[executable:] == [
         "claude", "--model", "claude-opus-5-5", "--effort", "max",
-        "--permission-mode", "bypassPermissions",
+        "--permission-mode", "default",
         "--disallowedTools", "WebSearch,WebFetch",
     ]
     assert "ENABLE_TOOL_SEARCH=false" in words[1:executable]
@@ -125,21 +125,21 @@ def test_saved_command_update_keeps_key_and_explains_session_only_defaults(conte
     assert "ENABLE_TOOL_SEARCH=false" in markup
     assert "CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1" in markup
     assert "CLAUDE_CODE_DISABLE_THINKING=1" in markup
-    assert "--permission-mode bypassPermissions" in markup
+    assert "--permission-mode default" in markup
     assert "--disallowedTools WebSearch,WebFetch" in markup
     assert 'id="trial-command"' not in markup
     if language == "en":
         for phrase in (
             "keep its private key", "You do not need a replacement key",
             "project instructions", "compatible MCP servers and plugins",
-            "Local coding tools run without approval prompts", "saved settings stay unchanged",
+            "Local tools use normal Claude Code permission checks", "saved settings stay unchanged",
         ):
             assert phrase in markup
         assert "无需更换密钥" not in markup
     else:
         for phrase in (
             "保留原有私密密钥", "无需更换密钥", "暂时关闭自定义配置", "项目指令",
-            "本地编程工具无需逐次批准即可运行", "已保存的设置不会改变",
+            "本地工具使用 Claude Code 的正常权限检查", "已保存的设置不会改变",
         ):
             assert phrase in markup
         assert "You do not need a replacement key" not in markup
@@ -151,7 +151,7 @@ def test_command_text_escapes_token_and_keeps_it_out_of_attributes(context):
     command = html.unescape(re.search(r"<pre><code>(.*?)</code></pre>", markup)[1])
     assert "ANTHROPIC_AUTH_TOKEN=" + token in shlex.split(command)
     assert token not in markup
-    assert html.escape(token) not in markup.split('<pre><code>')[0]
+    assert html.escape(token) not in re.sub(r'<code id="trial-key">.*?</code>', '', markup.split('<pre><code>')[0])
 
 
 def test_allowance_meter_displays_remaining_units_and_holds_separately(context):

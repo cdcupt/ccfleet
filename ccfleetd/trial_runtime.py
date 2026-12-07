@@ -89,6 +89,7 @@ class TrialRuntime:
         self.cfg, self.store, self.clock, self.transport = cfg, store, clock, transport
         self.lock = threading.RLock()
         self.readiness_lock = threading.Lock()
+        self._worker_state = (0.0, "unavailable")
         self.directory = Path(cfg.devin_trial_directory)
         info = self.directory.lstat()
         if (
@@ -145,6 +146,47 @@ class TrialRuntime:
     def allowance(self, account):
         with self._ledger() as book:
             return asdict(book.allowance(principal(account)))
+
+    def worker_state(self):
+        """Bound concurrent checks. A status frame never admits or submits a turn."""
+        if not self.readiness_lock.acquire(blocking=False):
+            return "busy"
+        try:
+            expires, cached = self._worker_state
+            if time.monotonic() < expires:
+                return cached
+            state = "unavailable"
+            try:
+                if protected_json(self.cfg.devin_trial_worker_file)[1] != self.worker_sha:
+                    return state
+                cfg = SimpleNamespace(gateway_ssh_key_path=self.cfg.devin_trial_ssh_key_file)
+                with contextlib.closing(self.transport(self.target, cfg)) as attempt:
+                    # prepare stops before sending any request body, on the pinned connection.
+                    attempt.prepare(lambda: True)
+                    if attempt.ready and not attempt.model_started:
+                        state = "ready"
+            except GatewayTransportError as exc:
+                if exc.status == 429:
+                    state = "busy"
+            except Exception:
+                log.warning("Devin trial readiness could not be verified")
+            self._worker_state = (time.monotonic() + (3 if state == "busy" else 30), state)
+            return state
+        finally:
+            self.readiness_lock.release()
+
+    def key_status(self, token):
+        key = self.keys.resolve(token)
+        if key is None:
+            raise TrialUnavailable("trial_key_expired_or_revoked", 401)
+        account = self.store.get_account(key["account_id"])
+        limits = self.allowance(account)
+        if limits["paused"]:
+            return "paused"
+        if (min(limits["available_tokens"], limits["global_available_tokens"],
+                limits["remaining_turns"]) <= 0):
+            return "limit"
+        return self.worker_state()
 
     def admit_api(self, token):
         key = self.keys.resolve(token)

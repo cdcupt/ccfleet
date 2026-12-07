@@ -32,17 +32,19 @@ COPY_COMMAND_JS = r'''(()=>{'use strict';
 const zh=document.documentElement.lang.toLowerCase().startsWith('zh');
 function selectNode(node){const range=document.createRange();range.selectNodeContents(node);
 const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}
-const trial=document.querySelector('[data-trial-copy]');
-if(trial){trial.hidden=false;trial.addEventListener('click',async()=>{
-const command=document.querySelector('#trial-command code');
-const feedback=document.getElementById('trial-copy-feedback');
+for(const button of document.querySelectorAll('[data-trial-copy]')){
+button.hidden=false;button.addEventListener('click',async()=>{
+const key=button.dataset.trialCopy==='key';
+const command=document.querySelector(key?'#trial-key':'#trial-command code');
+const feedback=document.getElementById(key?'trial-key-feedback':'trial-copy-feedback');
 if(!command||!feedback)return;
 try{await navigator.clipboard.writeText(command.textContent);
+if(key){feedback.textContent=zh?'已复制试用密钥。':'Trial key copied.';return;}
 feedback.textContent=zh?'已复制。请在自己的电脑终端中粘贴。':
 'Copied. Paste this into a terminal on your computer.';
-}catch(error){selectNode(command);
-feedback.textContent=zh?'已选中命令。请按 Ctrl+C（Mac 上为 ⌘C）复制。':
-'Command selected. Press Ctrl+C (⌘C on Mac) to copy.';}});}
+}catch(error){if(key)command.closest('details').open=true;selectNode(command);
+feedback.textContent=zh?'已选中。请按 Ctrl+C（Mac 上为 ⌘C）复制。':
+'Selected. Press Ctrl+C (⌘C on Mac) to copy.';}});}
 document.querySelectorAll('button[data-copy-code]').forEach(btn=>{
 btn.hidden=false;btn.addEventListener('click',async()=>{
 const box=btn.closest('[data-code-box]')||btn.parentElement;
@@ -63,6 +65,11 @@ COPY_COMMAND_CSP = "'sha256-" + base64.b64encode(
 TRIAL_CSS = """
 .trial-page{max-width:1100px;margin:0 auto;min-width:0}
 .trial-page p{max-width:70ch}
+#trial-key{overflow-wrap:anywhere;user-select:all}
+#trial-key-feedback{margin-left:8px;color:var(--muted)}
+.trial-step details{margin-top:12px}
+.trial-step summary{font-size:13px;color:var(--acc);cursor:pointer}
+.trial-step button:disabled{opacity:.55;cursor:not-allowed}
 .trial-back{display:inline-flex;align-items:center;gap:7px;min-height:36px;
 font-size:13.5px;font-weight:600;color:var(--muted);text-decoration:none;margin-bottom:20px}
 .trial-back:hover{color:var(--acc);text-decoration:underline;text-underline-offset:.2em}
@@ -193,7 +200,8 @@ def guide():
         + "</h2>"
         + bi(
             '<p>When <a href="/account/devin-trial">Try Devin</a> appears: sign in to Fleet with '
-            "Google, create a trial key, then copy its command into your local "
+            "Google, check availability and create a trial key. Run <code>ccfleet devin</code> "
+            "with Fleet CLI 0.2.42 or later, or copy the direct command into your local "
             "Claude Code terminal. "
             "No slot purchase or Devin login. This uses a separate Fleet-managed native worker, "
             "not another customer&#x27;s private slot. Provider credentials are never given to "
@@ -216,7 +224,8 @@ def guide():
             '<p>显示<a href="/account/devin-trial"'
             '>试用 Devin</a>时：用 Google 登录 Fleet、创建'
             '试用密钥，'
-            "然后在本地 Claude Code 终端粘贴命令。无需购买槽位或登录 Devin。试用使用独立的 Fleet "
+            "使用 Fleet CLI 0.2.42 或更新版运行 <code>ccfleet devin</code>，或在本机粘贴启动命令。"
+            "无需购买槽位或登录 Devin。试用使用独立的 Fleet "
             "管理工作进程，不会借用其他用户的私人槽位，也不会将服务商凭证交给访客。"
             "本地工具及历史留在你的电脑，包含在模型请求中的内容会发送给 Fleet 和 Devin。</p>"
             '<p>每日每账号额度为 1,000,000 token，所有用户共享 10,000,000 token，'
@@ -267,7 +276,7 @@ def _trial_status(title, title_zh, detail, detail_zh, *, tone="", alert=False):
     )
 
 
-def _trial_setup(cfg, csrf, token):
+def _trial_setup(cfg, csrf, token, state):
     create_form = (
         '<form method="post" action="' + PAGE + '/create">'
         '<input type="hidden" name="csrf" value="' + html.escape(csrf, quote=True)
@@ -276,6 +285,8 @@ def _trial_setup(cfg, csrf, token):
                 "更换试用密钥" if token else "创建或更换试用密钥", inline=True)
         + "</button></form>"
     )
+    if state == "unavailable":
+        create_form = create_form.replace('type="submit"', 'type="submit" disabled')
     setup = (
         '<section class="trial-panel" aria-labelledby="trial-setup-title">'
         '<div class="trial-panel-heading"><h2 id="trial-setup-title">'
@@ -298,7 +309,28 @@ def _trial_setup(cfg, csrf, token):
         ) + '</p></li><li class="trial-step"><h3>'
         + label("Copy your launch command", "复制启动命令", inline=True) + "</h3>"
     )
+    setup += (
+        '<p>' + label("With Fleet CLI 0.2.42 or later, run ",
+                       "使用 Fleet CLI 0.2.42 或更新版，运行 ",
+                       inline=True) + '<code>ccfleet devin</code>' + label(
+            " and paste your trial key at the hidden prompt. Fleet checks readiness before "
+            "launching and saves the verified key privately on this computer. Remove it with ",
+            "，在隐藏输入提示中粘贴试用密钥。Fleet 启动前会检查服务状态，并在本机私密保存"
+            "已验证的密钥。要移除本地密钥，请运行 ", inline=True)
+        + '<code>ccfleet devin --forget-key</code>.</p>'
+    )
     if token:
+        setup += (
+            '<button type="button" class="btn primary trial-primary" data-trial-copy="key" hidden>'
+            + label("Copy trial key", "复制试用密钥", inline=True)
+            + '</button><span id="trial-key-feedback" role="status" aria-live="polite"></span>'
+            '<details><summary>' + label("Show key for manual entry", "显示密钥以手动输入",
+                                         inline=True)
+            + '</summary><code id="trial-key">' + html.escape(token) + '</code></details>'
+            '<details><summary>' + label("Direct command without Fleet CLI",
+                                         "不使用 Fleet CLI 的直接启动命令", inline=True)
+            + '</summary>'
+        )
         command = "env ANTHROPIC_BASE_URL=" + shlex.quote(cfg.public_url.rstrip("/") + "/trial")
         command += " ANTHROPIC_AUTH_TOKEN=" + shlex.quote(token) + " ANTHROPIC_API_KEY='' "
         for name in (
@@ -311,7 +343,7 @@ def _trial_setup(cfg, csrf, token):
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 ENABLE_TOOL_SEARCH=false "
             "CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 CLAUDE_CODE_DISABLE_THINKING=1 "
             "claude --model " + MODEL + " --effort max "
-            "--permission-mode bypassPermissions --disallowedTools WebSearch,WebFetch"
+            "--permission-mode default --disallowedTools WebSearch,WebFetch"
         )
         setup += (
             "<p>" + label(
@@ -330,7 +362,7 @@ def _trial_setup(cfg, csrf, token):
                 "Keep it private. This is a Fleet trial key, never a provider credential.",
                 "登录后可随时在本页复制命令，刷新或切换语言不会丢失，直到密钥过期或被更换。请妥善保管。"
                 "它仅是 Fleet 试用密钥，不是服务商凭证。", inline=True,
-            ) + "</p>"
+            ) + "</p></details>"
         )
     else:
         setup += (
@@ -350,7 +382,7 @@ def _trial_setup(cfg, csrf, token):
                 " before ", " 放在 ", inline=True,
             ) + '<code>claude</code>' + label(
                 " and append ", " 之前，并在启动选项末尾添加 ", inline=True,
-            ) + '<code>--permission-mode bypassPermissions '
+            ) + '<code>--permission-mode default '
             '--disallowedTools WebSearch,WebFetch</code>' + label(
                 ". You do not need a replacement key.",
                 "。无需更换密钥。", inline=True,
@@ -359,13 +391,14 @@ def _trial_setup(cfg, csrf, token):
     setup += (
         '<p class="trial-key-note">' + label(
             "This launch loads your project instructions, compatible MCP servers and plugins. "
-            "Local coding tools run without approval prompts. Add --safe-mode to temporarily "
+            "Local tools use normal Claude Code permission checks. Add --safe-mode to temporarily "
             "disable customizations when troubleshooting. Your saved settings stay unchanged. "
-            "Claude Code may ask you to accept bypass mode on its first launch.",
+            "Review tool requests before approving them.",
             "此启动方式会加载项目指令、兼容的 MCP 服务及插件。"
-            "本地编程工具无需逐次批准即可运行。排查问题时可添加 --safe-mode 暂时关闭自定义配置，"
+            "本地工具使用 Claude Code 的正常权限检查。"
+            "排查问题时可添加 --safe-mode 暂时关闭自定义配置，"
             "已保存的设置不会改变。"
-            "首次启动时，Claude Code 可能要求确认绕过权限模式。", inline=True,
+            "请仔细检查每次权限请求。", inline=True,
         ) + '</p>'
         '<p class="trial-key-note">' + label(
             "Devin can use its native web search for current public information. "
@@ -382,9 +415,9 @@ def _trial_setup(cfg, csrf, token):
         + label("Paste, launch, and ask something small", "粘贴启动，先问一个小问题", inline=True)
         + "</h3><p>" + label(
             "Open Terminal on macOS or Linux, or a WSL terminal on Windows. "
-            "With Claude Code already installed, paste the command and press Enter.",
+            "Run ccfleet devin and paste the key when prompted, or use the direct command.",
             "打开 macOS 或 Linux 的终端，Windows 请使用 WSL 终端。"
-            "确认已安装 Claude Code，粘贴命令，然后按回车。", inline=True,
+            "运行 ccfleet devin 并按照提示粘贴密钥，或使用直接启动命令。", inline=True,
         ) + "</p><p>" + label(
             "Start with a short question. The trial shares one worker, so if it is busy, "
             "wait a few seconds and try again.",
@@ -410,7 +443,24 @@ def page(runtime, cfg, account, session_id, *, token="", failed=False, revoked=F
             door=True,
         )
     if account is None:
-        return 200, usersite._signed_out(cfg).replace("next=/account", "next=/account/devin-trial")
+        if not cfg.google_ready:
+            return 200, usersite._signed_out(cfg)
+        door = ('<div class="card door">' + usersite.MARK + '<h1>'
+                + label("Try Devin in Claude Code", "在 Claude Code 中试用 Devin", inline=True)
+                + '</h1><p>' + label(
+                    "Sign in to check availability and your daily allowance. "
+                    "You don’t need a paid slot or a Devin account.",
+                    "登录后可查看当前服务状态和每日试用额度。无需购买槽位或注册 Devin 账号。",
+                    inline=True)
+                + '</p><div class="sign-in-action"><a class="btn primary big" '
+                'href="/auth/google/start?next=/account/devin-trial">'
+                + label("Continue with Google", "使用 Google 登录", inline=True)
+                + '</a></div><p class="muted small">' + label(
+                    "Fleet keeps your Google account ID and verified email. ",
+                    "Fleet 会保存你的 Google 账号 ID 和已验证邮箱。", inline=True)
+                + '<a href="/privacy">' + label("Privacy", "隐私说明", inline=True)
+                + '</a></p></div>')
+        return 200, usersite._shell("Devin trial", door, door=True)
     csrf = usersite.csrf_for(session_id, cfg.cookie_secret)
     created = bool(token)
     try:
@@ -532,6 +582,7 @@ def page(runtime, cfg, account, session_id, *, token="", failed=False, revoked=F
         '不确定时暂停新任务。进行中的一轮可能超额；这是准入计量，不是精确生成、'
         '服务商配额或美元硬上限。</p>',
     )
+    state = "limited"
     if allowance["paused"]:
         introduction += _trial_status(
             "Trial temporarily paused", "试用暂时暂停",
@@ -567,6 +618,27 @@ def page(runtime, cfg, account, session_id, *, token="", failed=False, revoked=F
             "after the daily reset; you do not need a replacement.",
             "个人或共享的每日额度已用完。每日重置后，原密钥仍可继续使用，无需更换。", tone="paused",
         )
+    else:
+        state = runtime.worker_state()
+        if state == "ready":
+            introduction += _trial_status(
+                "Devin worker ready", "Devin 工作进程已就绪",
+                "Checked within the last 30 seconds. No trial tokens were used.",
+                "最近 30 秒内已检查，未消耗试用额度。", tone="success",
+            )
+        elif state == "busy":
+            introduction += _trial_status(
+                "Devin is busy", "Devin 正忙",
+                "Wait a few seconds, then refresh this page. Keep your current key.",
+                "请稍等几秒后刷新页面。无需更换现有密钥。", tone="paused",
+            )
+        else:
+            introduction += _trial_status(
+                "Devin trial temporarily unavailable", "Devin 试用暂不可用",
+                "The worker is offline or could not be verified. Check back later. "
+                "Creating a new key will not restore service.",
+                "工作进程离线或未通过验证。请稍后再试，创建新密钥无法恢复服务。", tone="paused",
+            )
     if failed:
         introduction += _trial_status(
             "The action could not be confirmed", "尚未确认操作结果",
@@ -578,8 +650,8 @@ def page(runtime, cfg, account, session_id, *, token="", failed=False, revoked=F
     elif created:
         introduction += _trial_status(
             "Trial key created", "试用密钥已创建",
-            "Your previous key, if any, has been replaced. Copy and save the command in step 2.",
-            "旧密钥（如有）已被替换。请复制并保存第 2 步中的启动命令。", tone="success",
+            "Your previous key, if any, has been replaced. Follow step 2 to launch Devin.",
+            "旧密钥（如有）已被替换。请按第 2 步启动 Devin。", tone="success",
         )
     elif revoked:
         introduction += _trial_status(
@@ -665,11 +737,31 @@ def page(runtime, cfg, account, session_id, *, token="", failed=False, revoked=F
         + label("Revoke trial key", "撤销试用密钥", inline=True)
         + "</button></form></div></div></details>"
     )
-    body = introduction + '<div class="trial-grid">' + _trial_setup(cfg, csrf, token)
+    body = introduction + '<div class="trial-grid">' + _trial_setup(cfg, csrf, token, state)
     body += aside + "</div>" + details + "</div>"
     if token:
         body += "<script>" + COPY_COMMAND_JS + "</script>"
     return 200, usersite._shell("Devin trial", body, extra_css=TRIAL_CSS, door=True, width="wide")
+
+
+def status(runtime, handler):
+    """A trial key can check its own readiness, never a slot or another account."""
+    auth = handler.headers.get_all("Authorization", [])
+    if (len(auth) != 1 or not auth[0].startswith("Bearer ")
+            or any(name in handler.headers for name in (
+                "Cookie", "Origin", "Transfer-Encoding", "x-api-key"))
+            or handler.headers.get_all("Content-Length", []) not in ([], ["0"])):
+        handler._json(401, {"error": "A Fleet trial key is required."})
+        return
+    try:
+        state = runtime.key_status(auth[0][7:])
+    except TrialUnavailable as error:
+        handler._json(error.status, {"error": "Check your Fleet trial key."})
+        return
+    except Exception:
+        handler._json(503, {"error": "Trial status unavailable."})
+        return
+    handler._json(200, {"state": state, "model": MODEL})
 
 
 def handle(runtime, handler):

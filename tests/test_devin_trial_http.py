@@ -582,7 +582,7 @@ def test_opus_model_env_names_are_fixed_and_command_contains_no_owner_binding(ht
         "--effort",
         "max",
                 "--permission-mode",
-        "bypassPermissions",
+        "default",
         "--disallowedTools",
         "WebSearch,WebFetch",
     ]
@@ -606,3 +606,44 @@ def test_opus_model_env_names_are_fixed_and_command_contains_no_owner_binding(ht
         part not in command
         for part in ("slot_id", "claim_id", "provider_account_fp", "gateway-key")
     )
+
+
+def test_trial_status_checks_worker_once_without_sending_or_reserving(http):
+    calls = []
+
+    class Probe(FakeWorker):
+        def prepare(self, authorized):
+            assert authorized()
+            self.ready = True
+            calls.append("prepare")
+
+        def perform(self, *args):
+            pytest.fail("readiness sent a model request")
+
+        def close(self):
+            calls.append("close")
+
+    http.runtime.transport = Probe
+    url = "/trial/v1/status"
+    assert call(http.server, "GET", url)[0] == 401
+    assert call(http.server, "GET", url, headers={"Cookie": http.cookie})[0] == 401
+    assert not calls
+    before = http.runtime.allowance(http.alice)
+    page = call(http.server, "GET", "/en/account/devin-trial", headers={"Cookie": http.cookie})[2]
+    assert page.index(b"Devin worker ready") < page.index(b"Create your trial key")
+    key = token(http)
+    headers = {"Authorization": "Bearer " + key}
+    status, reply, raw = call(http.server, "GET", url, headers=headers)
+    assert status == 200 and reply["Cache-Control"] == "no-store"
+    assert json.loads(raw) == {"state": "ready", "model": "claude-opus-5-5"}
+    assert calls == ["prepare", "close"] and http.runtime.allowance(http.alice) == before
+    http.runtime.revoke(http.alice)
+    assert call(http.server, "GET", url, headers=headers)[0] == 401
+
+
+def test_trial_unavailable_page_shows_reason_before_key_setup(http):
+    status, _, page = call(http.server, "GET", "/en/account/devin-trial",
+                           headers={"Cookie": http.cookie})
+    assert status == 200 and b"Devin trial temporarily unavailable" in page
+    assert b'type="submit" disabled' in page
+    assert b'ccfleet devin' in page and b'bypassPermissions' not in page
