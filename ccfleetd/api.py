@@ -145,7 +145,7 @@ def access_log_route(target: Any) -> str:
                 "/account/devin-trial", "/account/devin-trial/create",
                 "/account/devin-trial/revoke", "/account/openrouter", "/account/openrouter/create",
                 "/account/openrouter/revoke", "/openrouter/v1/messages", "/openrouter/v1/models",
-                "/trial/v1/messages", "/trial/v1/messages/count_tokens"}:
+                "/trial/v1/messages", "/trial/v1/messages/count_tokens", "/trial/v1/status"}:
         return path
     if path.rstrip("/") == CONSOLE_PATH:
         return CONSOLE_PATH
@@ -1415,6 +1415,13 @@ def make_handler(ctx: Context) -> type[BaseHTTPRequestHandler]:
                     self._json(404, {"error": "not found"})
                     return
                 self._send(outcome.status, outcome.body.encode("utf-8"), GEMINI_HEADERS)
+                return
+            if path == "/trial/v1/status":
+                if (ctx.trial is None or ctx.cfg.broker_only or not self._product_site()
+                        or self.path != path):
+                    self._json(404, {"error": "not found"})
+                    return
+                trial_routes.status(ctx.trial, self)
                 return
             if path == "/openrouter/v1/models":
                 service = ctx.gateway.openrouter

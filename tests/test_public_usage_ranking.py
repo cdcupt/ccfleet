@@ -370,3 +370,50 @@ def test_usage_ranking_shows_charging_rates_per_category_usd_and_model_schedule(
     assert 'class="usage-rate-table"' in page
     assert "&amp;amp;" not in page and "&amp;times;" not in page
     assert page.count('scope="row"') == 1
+
+
+def test_daily_trends_are_localized_bounded_and_break_at_missing_days():
+    report = ranking()
+    report["window_start_day"] = "2026-12-29"
+    row = report["entries"][0]
+    zero = {"total_tokens": 0, "reference_estimated_usd": 0}
+    last = {"total_tokens": 1234, "reference_estimated_usd": row["reference_estimated_usd"]}
+    row["daily"] = [None, zero, zero, None, None, None, last]
+    before = deepcopy(report)
+    en, zh = shown(report), shown(report, "zh")
+    assert report == before
+    assert "Daily usage · UTC" in en and "每日用量 · UTC" not in en
+    assert "每日用量 · UTC" in zh and "Daily usage · UTC" not in zh
+    assert en.count('class="usage-trend"') == 1 and 'class="usage-trend"' in zh
+    chart = en.split('class="usage-trend"', 1)[1].split('class="usage-trend-note"', 1)[0]
+    assert chart.count('<time datetime=') == 7
+    assert 'datetime="2026-12-29"' in chart and 'datetime="2027-01-04"' in chart
+    assert chart.count('<line x1=') == 2  # One adjacent pair per series, no inferred segments.
+    assert chart.count('<circle ') == 3 and "Gaps mean no reading" in en
+    assert '$0.00' in chart and '&lt;$0.01' in chart and 'title="1,234 tokens"' in chart
+    assert "Weekly totals include usage" not in en
+    row["daily"][-1] = None
+    assert "Weekly totals include usage" in shown(report)
+    assert "周总量包含缺少每日明细的用量" in shown(report, "zh")
+
+
+@pytest.mark.parametrize("sample", [None, "PRIVATE", {}, {"total_tokens": True, "reference_estimated_usd": 0},
+    {"total_tokens": 1234, "reference_estimated_usd": float("nan")},
+    {"total_tokens": 1234, "reference_estimated_usd": 0},
+    {"total_tokens": 1235, "reference_estimated_usd": 0},
+    {"total_tokens": 1, "reference_estimated_usd": 100}])
+def test_invalid_daily_data_never_breaks_or_leaks_into_the_ranking(sample):
+    report = ranking()
+    report["window_start_day"] = "2026-12-01"
+    report["entries"][0]["daily"] = [None] * 6 + [sample]
+    en = shown(report)
+    assert 'class="usage-trend"' not in en and "PRIVATE" not in en
+    assert "1.23K" in en and "a***e" in en
+
+
+@pytest.mark.parametrize("start", ["<PRIVATE/>", "2026-02-29", "9999-12-31", None])
+def test_invalid_daily_window_stays_hidden(start):
+    report = ranking()
+    report["window_start_day"] = start
+    report["entries"][0]["daily"] = [{"total_tokens": 0, "reference_estimated_usd": 0}] * 7
+    assert 'class="usage-trend"' not in shown(report)

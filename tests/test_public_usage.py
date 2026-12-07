@@ -251,7 +251,7 @@ def test_public_dto_has_no_raw_identity_or_private_payload_and_does_not_mutate()
         assert secret not in raw
     assert (fleet.slots, fleet.beats) == before
     entry = result["entries"][0]
-    assert set(entry) == {"rank", "masked_handle", "masked_email", "member_code", *usage.COUNTERS,
+    assert set(entry) == {"daily", "rank", "masked_handle", "masked_email", "member_code", *usage.COUNTERS,
                           *usage.MODEL_COVERAGE_FIELDS, "model_state",
                           "unpriced_samples", "tokens",
                           "priced_tokens", "priced_token_state", "unpriced_tokens",

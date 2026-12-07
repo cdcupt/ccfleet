@@ -27,6 +27,7 @@ import time
 import urllib.parse
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date, timedelta
 from html import escape
 from typing import Any, Optional
 
@@ -56,6 +57,7 @@ from . import (
     status,
     traffic,
     traffic_ui,
+    usage_trend,
     wallet,
     wallet_access,
     wallet_routes,
@@ -111,7 +113,7 @@ from .store import (
     StoreError,
     SubscriptionReleaseBlocked,
 )
-from .usage import REFERENCE_MODEL, REFERENCE_RATES
+from .usage import REFERENCE_MODEL, REFERENCE_RATES, WINDOW_DAYS
 
 # Read only this signed-in account's rendered quota area; never replace its
 # connection instructions, inputs or disclosures. One five-minute bounded run.
@@ -1184,6 +1186,8 @@ def _shell(title: str, body: str, refresh: str = "", extra_css: str = "", *,
     and nothing on a page that is itself the way in (``door``). A page served
     at more than one address names the one to keep in ``canonical``.
     """
+    if here == "/":
+        extra_css += usage_trend.CSS
     nav_zh = {"Overview": "概览", "Slots & pricing": "槽位与价格",
               "Guide": "使用指南", "How it works": "工作原理",
               "Status": "服务状态", "Privacy": "隐私", "Terms": "条款"}
@@ -1572,6 +1576,47 @@ def _public_usage_charge_breakdown(
     )
 
 
+def _public_usage_trend(reading, reference, start):
+    """Project only seven validated numeric pairs and server-derived UTC dates."""
+    daily = reading.get("daily")
+    if (reference is None or not isinstance(daily, list) or len(daily) != WINDOW_DAYS
+            or not isinstance(start, str) or len(start) != 10):
+        return ""
+    try:
+        first = date.fromisoformat(start)
+        dates = [(first + timedelta(days=i)).isoformat() for i in range(WINDOW_DAYS)]
+    except (ValueError, OverflowError):
+        return ""
+    points = []
+    total = 0
+    for day, sample in zip(dates, daily):
+        if sample is None:
+            points.append((day, None, None))
+            continue
+        if not isinstance(sample, Mapping):
+            return ""
+        tokens = _public_usage_count(sample.get("total_tokens"))
+        usd = sample.get("reference_estimated_usd")
+        if tokens is None or not _public_usage_price_known(
+                {"estimated_usd": usd, "cost_state": "complete"}):
+            return ""
+        total += tokens
+        points.append((day, tokens, usd))
+    if all(point[1] is None for point in points):
+        return ""
+    weekly = reading["tokens"]["total_tokens"]
+    cost = math.fsum(point[2] for point in points if point[2] is not None)
+    matches = math.isclose(cost, reference["estimated_usd"], rel_tol=1e-12, abs_tol=1e-12)
+    if total > weekly or (not matches and (total == weekly or cost > reference["estimated_usd"])):
+        return ""
+    chart = usage_trend.render(points, label, _public_usage_token)
+    if total < weekly:
+        chart += '<small>' + label(
+            "Weekly totals include usage with no daily breakdown.",
+            "周总量包含缺少每日明细的用量。", inline=True) + '</small>'
+    return chart
+
+
 def _public_usage_models(
     models: Any, reading: Mapping[str, Any], reference: Optional[Mapping[str, Any]] = None
 ) -> str:
@@ -1848,6 +1893,7 @@ def public_usage_panel(ranking: Any) -> str:
                     '<td class="usage-estimate"><div class="usage-estimate-value">'
                     + value + badge + '</div><small class="usage-estimate-scope">' + scope
                     + '</small></td></tr><tr class="usage-ranking-detail"><td colspan="4">'
+                    + _public_usage_trend(entry, reference, report.get("window_start_day"))
                     + _public_usage_models(entry.get("models"), entry, reference) + '</td></tr>')
     empty = ('<tr><td colspan="4" class="usage-ranking-empty">' + label(
         "No publishable usage observations yet. New valid reports are needed; unknown is not zero.",
@@ -3035,7 +3081,9 @@ def privacy_page(cfg: Config, viewer: Optional[Viewer] = None) -> str:
                 'The <a href="/#usage-ranking">homepage ranking</a> is visible to everyone. '
                 "It publishes each contributing user's measured token totals, a compact "
                 "model breakdown and a common Opus 5.5 API-equivalent USD value over "
-                "seven UTC calendar days. Names prefer a public masked fragment of the email "
+                "seven UTC calendar days. Daily charts show each user's recorded tokens and "
+                "reference USD by UTC date when available. "
+                "Names prefer a public masked fragment of the email "
                 "local part, for example cd•••pt. Email domains and complete local parts are "
                 "not included. Unsupported or short addresses fall back to a partly masked "
                 "nickname or member code. The code is a purpose-specific pseudonym; "
@@ -3046,7 +3094,7 @@ def privacy_page(cfg: Config, viewer: Optional[Viewer] = None) -> str:
                 '<a href="/#usage-ranking">首页用量排行</a>对所有人公开，展示每位参与用户在七个 '
                 "UTC "
                 "日期内观测到的 Token 总量、简要模型明细，以及统一按 Opus 5.5 API 参考价格折算的"
-                "美元价值。"
+                "美元价值。图表按 UTC 日期展示该用户每天已记录的 Token 用量和美元折算值。"
                 "名称优先公开邮箱用户名的局部遮盖片段，例如 cd•••pt；不展示域名或完整用户名。"
                 "短邮箱或不适合安全遮盖的地址，使用遮盖昵称或用户编号。"
                 "编号是仅用于此排行的化名，网站签名密钥轮换后会变化。"
