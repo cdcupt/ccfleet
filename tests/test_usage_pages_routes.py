@@ -148,3 +148,49 @@ def test_personal_usage_never_appears_on_public_routes_or_other_accounts(site, p
         page = who.call("GET", prefix + "/account/usage?account_id=" + alice.account["id"]).body
         assert 'class="usage-trend"' not in page and 'class="usage-charge-sheet"' not in page
         assert "2,527 " not in page and "4,636 " not in page
+
+
+@pytest.mark.parametrize("prefix", ["", "/en", "/zh"])
+def test_all_account_detail_is_admin_only_and_independent_of_public_cutoff(site, prefix, monkeypatch):
+    import base64
+
+    from ccfleetd import usage
+    from ccfleetd.passwords import hash_password
+    from tests.test_gateway_access import add_held_slot
+    from tests.test_usage_ledger import DAY, publish, reading
+
+    store, sign_in, cfg = site
+    alice = sign_in("first", "al-one-ce@example.test", quota=1)
+    bob = sign_in("second", "al-two-ce@example.test", quota=1)
+    operator = sign_in("op", "operator@example.test")
+    store.set_account_role(operator.account["id"], "admin")
+    monkeypatch.setattr(usage, "MAX_ENTRIES", 1)
+    now = time.time()
+    for idx, account in enumerate([alice, bob], 1):
+        add_held_slot(store, idx, account.account["id"], now=now - 10 * DAY)
+        assert publish(store, f"s{idx}", reading({int(now // DAY): 150 * idx}, now), now=now) == 1
+    url = prefix + "/admin/usage"
+    for response in (operator.call("GET", url), Browser(alice.port).call("GET", url, headers=basic(cfg.admin_token))):
+        assert response.status == 200 and response.getheader("Cache-Control") == "no-store"
+        assert response.body.count('class="admin-measured-row"') == 3
+        assert response.body.count('class="usage-trend"') == 2
+        assert response.body.count('class="usage-charge-sheet"') == 2
+        assert 'title="2,850 ' in response.body and 'title="5,700 ' in response.body
+        assert "al-one-ce@example.test" in response.body and "al-two-ce@example.test" in response.body
+        assert not Document(response.body).duplicate_ids
+        assert ("近 7 天账号实测用量" if prefix == "/zh" else "Measured 7-day account usage") in response.body
+    store.add_user("scoped", hash_password("fixture-password"), "owner", "operator")
+    scoped = {"Authorization": "Basic " + base64.b64encode(b"scoped:fixture-password").decode()}
+    visitor = Browser(alice.port)
+    denied = alice.call("GET", url)
+    assert denied.status == 401 and "al-two-ce@example.test" not in denied.body
+    assert "admin-measured-row" not in denied.body and 'class="usage-trend"' not in denied.body
+    for response in [visitor.call("GET", url), visitor.call("GET", url, headers=scoped),
+                     operator.call("GET", prefix + "/account/usage"), operator.call("GET", prefix + "/")]:
+        assert "admin-measured-row" not in response.body
+        assert "al-one-ce@example.test" not in response.body and "al-two-ce@example.test" not in response.body
+        assert 'class="usage-trend"' not in response.body
+    store.set_account_role(operator.account["id"], "user")
+    assert "admin-measured-row" not in operator.call("GET", url).body
+    with pytest.raises(PermissionError):
+        usage.admin_summary(store, cfg, now, None)

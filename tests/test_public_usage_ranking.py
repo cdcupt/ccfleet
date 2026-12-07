@@ -159,7 +159,7 @@ def test_chinese_is_complete_and_the_homepage_has_separate_language_views():
     assert 'class="copy-en"' not in chinese and "Measured usage ranking" not in chinese
     assert "观测用量排行" in chinese and "上报模型计价已匹配" not in chinese
     text = Document(owner_view(ranking(), "zh")).text
-    for phrase in ("模型明细", "已计价 Token", "API 估值", "部分覆盖",
+    for phrase in ("模型覆盖", "已计价 Token", "API 估值", "部分覆盖",
                    "上报模型计价已匹配", "缓存字段覆盖：读取 1／2 · 写入 2／2", "这不等于匿名",
                    "不是 Claude 订阅账单", "提示长度计价档位"):
         assert phrase in text

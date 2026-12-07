@@ -1681,9 +1681,16 @@ def make_handler(ctx: Context) -> type[BaseHTTPRequestHandler]:
                 if who is None:
                     self._console_door()
                 elif path == "/admin/usage":
+                    now = time.time()
+                    measured = ""
+                    if who.is_admin:
+                        measured = usersite.admin_usage_panel(
+                            usage.admin_summary(ctx.store, ctx.cfg, now, who))
                     self._send(200, render_usage_dashboard(
-                        self._rows(who), time.time(), ctx.cfg, csrf_token(ctx.cfg), who,
-                        corner=self._console_corner()).encode("utf-8"), HTML_HEADERS)
+                        self._rows(who), now, ctx.cfg, csrf_token(ctx.cfg), who,
+                        corner=self._console_corner(), measured=measured,
+                        measured_css=usersite.admin_usage_css() if measured else ""
+                    ).encode("utf-8"), HTML_HEADERS)
                 else:
                     self._send(200, self._dashboard(who).encode("utf-8"), HTML_HEADERS)
             elif path == "/api/nodes":

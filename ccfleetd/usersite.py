@@ -1704,11 +1704,12 @@ def _owner_details(report):
 
 
 PRIVACY_EN = (
-    "The public ranking shows masked names and seven-day totals. Only you can see "
-    "your daily trends and model breakdown here."
+    "The public ranking shows masked names and seven-day totals. Only you and authorized "
+    "admins can see your daily trends, model usage and cost breakdown."
 )
 PRIVACY_ZH = (
-    "公开排行仅展示遮盖后的名称和七日汇总。只有你能在这里查看自己的每日趋势和模型明细。"
+    "公开排行仅展示遮盖后的名称和七日汇总。"
+    "只有你和授权管理员能查看每日趋势、模型和费用明细。"
 )
 
 OWNER_DETAIL_CSS = """
@@ -1932,10 +1933,10 @@ PRIVACY_PUBLIC_ZH = (
 
 PRIVACY_OWNER_EN = (
     "Daily trends, model breakdowns, and cost breakdowns stay private to the "
-    "account owner in Usage & limits."
+    "account owner and authorized admins in Usage &amp; limits."
 )
 PRIVACY_OWNER_ZH = (
-    "每日趋势、模型明细和费用拆分仅账号本人可见，位于“用量与额度”页面中。"
+    "每日趋势、模型和费用明细仅账号本人及授权管理员可在“用量与额度”页面查看。"
 )
 
 USAGE_CSS = """
@@ -2175,6 +2176,201 @@ def _owner_usage_panel(report: Mapping[str, Any]) -> str:
         f"{body}{privacy_note}{disclosures}"
         "</section>"
     )
+
+
+ADMIN_USAGE_CSS = """
+#admin-measured-usage {
+  --slot-assigned: #1d4ed8;
+  margin: 0 0 24px;
+  padding: 18px 20px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  box-sizing: border-box;
+}
+.admin-measured-head {
+  margin: 0 0 14px;
+}
+.admin-measured-title {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.admin-measured-note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.admin-measured-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.admin-measured-row {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.admin-measured-row[open] {
+  border-color: var(--acc);
+}
+.admin-measured-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+  background: var(--panel);
+}
+.admin-measured-summary::-webkit-details-marker {
+  display: none;
+}
+.admin-measured-summary::before {
+  content: "\\25B8";
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.85em;
+  transition: transform 0.15s ease;
+}
+.admin-measured-row[open] > .admin-measured-summary {
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--rule-soft);
+}
+.admin-measured-row[open] > .admin-measured-summary::before {
+  transform: rotate(90deg);
+  color: var(--acc);
+}
+.admin-measured-summary:hover {
+  background: var(--surface-subtle);
+}
+.admin-measured-name {
+  flex: 1 1 150px;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.admin-measured-metrics {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-left: auto;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.admin-measured-tokens {
+  color: var(--slot-assigned);
+  font-weight: 600;
+}
+.admin-measured-usd,
+.admin-measured-empty {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.admin-measured-body {
+  padding: 12px;
+  background: var(--panel);
+  overflow-x: auto;
+}
+.admin-measured-status {
+  margin: 0 0 10px;
+}
+@media (max-width: 420px) {
+  #admin-measured-usage {
+    padding: 12px;
+  }
+  .admin-measured-summary {
+    padding: 9px 10px;
+    gap: 4px 8px;
+  }
+  .admin-measured-metrics {
+    margin-left: 0;
+  }
+  .admin-measured-body {
+    padding: 10px;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  #admin-measured-usage {
+    --slot-assigned: #60a5fa;
+  }
+  .admin-measured-row[open] > .admin-measured-summary,
+  .admin-measured-summary:hover {
+    background: var(--surface-subtle);
+  }
+}
+"""
+
+
+def admin_usage_panel(report: Mapping[str, Any]) -> str:
+    accounts = report.get("accounts") or ()
+    window_start = report.get("window_start_day")
+    title = label("Measured 7-day account usage", "近 7 天账号实测用量", inline=True)
+    note = label(
+        "Admin view of all Fleet accounts over seven UTC days. Open a row for breakdowns.",
+        "管理员查看全部 Fleet 账号近七个 UTC 日实测用量，展开行查看明细。", inline=True,
+    )
+    no_use_tag = label("No measured usage", "暂无实测用量", inline=True)
+    no_use_body = label(
+        "No measured usage recorded for this account in the current seven UTC days.",
+        "该账号在当前七个 UTC 日内暂无实测用量记录。", inline=True,
+    )
+    unit = label(" tokens", " Token", inline=True)
+    rows = []
+    for row in accounts:
+        safe_name = escape(str(row.get("name") or ""))
+        entry = row.get("entry")
+        if entry:
+            tok_html, usd_html, status_html, detail_html = _owner_details(
+                {"entry": entry, "window_start_day": window_start}
+            )
+            metrics = (
+                f'<span class="admin-measured-tokens">{tok_html}{unit}</span>'
+                f'<span class="admin-measured-usd">{usd_html}</span>'
+            )
+            status_block = (
+                f'<div class="admin-measured-status">{status_html}</div>'
+                if status_html
+                else ""
+            )
+            body = f"{status_block}{detail_html}"
+        else:
+            metrics = f'<span class="admin-measured-empty">{no_use_tag}</span>'
+            body = f'<p class="admin-measured-empty">{no_use_body}</p>'
+        rows.append(
+            '<details class="admin-measured-row">'
+            '<summary class="admin-measured-summary">'
+            f'<span class="admin-measured-name">{safe_name}</span>'
+            f'<span class="admin-measured-metrics">{metrics}</span>'
+            "</summary>"
+            f'<div class="admin-measured-body">{body}</div>'
+            "</details>"
+        )
+    if not rows:
+        empty_msg = label("No Fleet accounts found.", "暂无 Fleet 账号。", inline=True)
+        rows.append(f'<p class="admin-measured-empty">{empty_msg}</p>')
+    return (
+        '<section id="admin-measured-usage" '
+        'class="usage-ranking owner-usage admin-measured">'
+        '<div class="admin-measured-head">'
+        f'<h2 class="admin-measured-title">{title}</h2>'
+        f'<p class="admin-measured-note">{note}</p>'
+        "</div>"
+        f'<div class="admin-measured-list">{"".join(rows)}</div>'
+        "</section>"
+    )
+
+
+def admin_usage_css():
+    return OWNER_DETAIL_CSS + usage_trend.CSS + EXTRA_CSS + ADMIN_USAGE_CSS
 
 
 FORM_ZH = {

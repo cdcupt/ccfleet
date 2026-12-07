@@ -244,7 +244,7 @@ def _entry(data, handle=None):
                           else "unknown", "models": models}
 
 
-def _summary(store, cfg, now, *, account_id=None, latest=None):
+def _summary(store, cfg, now, *, account_id=None, latest=None, details=False):
     """Compute measurements internally. Restrict owner queries before grouping and rank limits."""
     start = None
     try:
@@ -262,7 +262,7 @@ def _summary(store, cfg, now, *, account_id=None, latest=None):
         if latest is None:
             latest = store.latest_heartbeats()
         accounts = {}
-        if account_id is None:
+        if not details:
             try:
                 accounts = {row["id"]: {"masked_handle": _masked_handle(row.get("handle")),
                                          "masked_email": _masked_email(row.get("email"))}
@@ -281,14 +281,14 @@ def _summary(store, cfg, now, *, account_id=None, latest=None):
         for source in sources:
             for saved in source["days"]:
                 group = groups.setdefault(source["account_id"], _bucket())
-                if account_id is not None:
+                if details:
                     daily = group.setdefault("daily", {})
                     counts = daily.setdefault(
                         saved["day"], dict.fromkeys((*TOKEN_FIELDS, "samples"), 0))
                     for key in counts:
                         counts[key] = _sum((counts[key], saved["token_usage"][key]))
                 _add(group, saved)
-                if account_id is None:
+                if not details:
                     _add(all_data, saved)
         for slot in performance._active_slots(store.list_slots(), nodes):
             if account_id is not None and slot["held_by"] != account_id:
@@ -308,12 +308,15 @@ def _summary(store, cfg, now, *, account_id=None, latest=None):
                 continue
             group = groups.setdefault(slot["held_by"], _bucket())
             _add(group, report)
-            if account_id is None:
+            if not details:
                 _add(all_data, report)
-        if account_id is not None:
-            group = groups.get(account_id)
-            if group and (group["usage_eligible_messages"] or group["usage_samples"]):
-                result["entry"] = {**_entry(group), "daily": _daily_series(group, first)}
+        if details:
+            # Keep the exact owner key until the requesting view selects its own rows.
+            result["by_account"] = {
+                holder: {**_entry(group), "daily": _daily_series(group, first)}
+                for holder, group in groups.items()
+                if group["usage_eligible_messages"] or group["usage_samples"]
+            }
             return result
         totals = _entry(all_data)
         for key in (*COUNTERS, *MODEL_COVERAGE_FIELDS, "model_state",
@@ -422,6 +425,24 @@ def owner_summary(store, cfg, now, account_id, *, latest=None):
     """Use the session's exact account ID before grouping, independent of public rank."""
     if not isinstance(account_id, str) or not account_id:
         return {"entry": None}
-    result = _summary(store, cfg, now, account_id=account_id, latest=latest)
+    result = _summary(store, cfg, now, account_id=account_id, latest=latest, details=True)
     return {"window_start_day": result["window_start_day"],
-            "reference_pricing": result["reference_pricing"], "entry": result.get("entry")}
+            "reference_pricing": result["reference_pricing"],
+            "entry": result.get("by_account", {}).get(account_id)}
+
+
+def admin_summary(store, cfg, now, who):
+    """All accounts, including those without observations or outside the public top 50."""
+    if getattr(who, "is_admin", False) is not True:
+        raise PermissionError("administrator required")
+    measurement = _summary(store, cfg, now, details=True)
+    details = measurement.get("by_account", {})
+    accounts = [{"name": account.get("email") or account.get("handle") or account["id"],
+                 "entry": details.get(account["id"])} for account in store.list_accounts()]
+
+    def order(row):
+        value = (row["entry"] or {}).get("reference_estimated_usd")
+        return value is None, -(value or 0), row["name"].casefold()
+
+    return {"accounts": sorted(accounts, key=order),
+            "window_start_day": measurement["window_start_day"]}
