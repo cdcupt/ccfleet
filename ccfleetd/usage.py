@@ -183,6 +183,29 @@ def _token_partition(data, priced, token_state):
     return priced_tokens, priced_state, unpriced_tokens, token_state
 
 
+def _reference_usd(tokens):
+    reference = (math.fsum(tokens[field] * rate for field, rate in REFERENCE_RATES.items()
+                           if tokens[field] is not None) / 1_000_000
+                 if tokens is not None else None)
+    if reference is not None and not math.isfinite(reference):
+        raise ValueError("invalid common API reference estimate")
+    return reference
+
+
+def _daily_series(group, first):
+    """Use only authorized ledger dates. A rolling total cannot identify a day."""
+    days = group.get("daily", {})
+    points = []
+    for day in range(first, first + WINDOW_DAYS):
+        counts = days.get(day)
+        if not counts or not counts["samples"]:
+            points.append(None)
+            continue
+        points.append({"total_tokens": _sum(counts[key] for key in TOKEN_FIELDS),
+                       "reference_estimated_usd": _reference_usd(counts)})
+    return points
+
+
 def _entry(data, handle=None):
     models = [_model_row(key, row) for key, row in sorted(data["models"].items())]
     identified = _sum(row["samples"] for row in models if row["model"] != "other")
@@ -199,11 +222,7 @@ def _entry(data, handle=None):
     tokens, token_state = _tokens(data, data["usage_samples"])
     if data["usage_samples"] < data["usage_eligible_messages"] and token_state == "complete":
         token_state = "partial"
-    reference = (math.fsum(tokens[field] * rate for field, rate in REFERENCE_RATES.items()
-                           if tokens[field] is not None) / 1_000_000
-                 if tokens is not None else None)
-    if reference is not None and not math.isfinite(reference):
-        raise ValueError("invalid common API reference estimate")
+    reference = _reference_usd(tokens)
     priced_tokens, priced_state, unpriced_tokens, unpriced_state = _token_partition(
         data, priced, token_state)
     estimate = math.fsum(row["estimated_usd"] for row in priced) if priced else None
@@ -257,6 +276,11 @@ def public_summary(store: Any, cfg: Any, now: float) -> dict[str, Any]:
         for source in sources:
             for saved in source["days"]:
                 group = groups.setdefault(source["account_id"], _bucket())
+                daily = group.setdefault("daily", {})
+                counts = daily.setdefault(saved["day"],
+                                          dict.fromkeys((*TOKEN_FIELDS, "samples"), 0))
+                for key in counts:
+                    counts[key] = _sum((counts[key], saved["token_usage"][key]))
                 _add(group, saved)
                 _add(all_data, saved)
         for slot in performance._active_slots(store.list_slots(), nodes):
@@ -286,6 +310,7 @@ def public_summary(store: Any, cfg: Any, now: float) -> dict[str, Any]:
                     "estimated_usd", "cost_state"):
             result[key] = totals[key]
         entries = [{**_entry(value), **accounts.get(holder, {"masked_email": None}),
+                    "daily": _daily_series(value, first),
                     "member_code": _member_code(holder, getattr(cfg, "cookie_secret", None))}
                    for holder, value in groups.items()
                    if value["usage_eligible_messages"] or value["usage_samples"]]

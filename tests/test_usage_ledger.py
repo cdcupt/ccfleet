@@ -335,3 +335,42 @@ def test_ledger_and_consent_survive_reopening_database(tmp_path):
         assert public(store)["usage_samples"] == 8
     finally:
         store.close()
+
+
+def test_daily_series_combines_slots_once_and_expires_at_utc_midnight(fleet):
+    add_held_slot(fleet, 2, "a1", now=NOW - 10 * DAY)
+    add_held_slot(fleet, 3, "a2", now=NOW - 10 * DAY)
+    first = reading({TODAY - 6: 3, TODAY - 2: 2, TODAY: 1})
+    publish(fleet, "s1", first)
+    publish(fleet, "s1", first)
+    publish(fleet, "s2", reading({TODAY: 4}), fp="b" * 16)
+    publish(fleet, "s3", reading({TODAY - 1: 1}), fp="c" * 16)
+    fleet.set_enabled("m1", False)
+    entry, other = public(fleet)["entries"]
+    series = entry["daily"]
+    assert [p and p["total_tokens"] for p in series] == [57, None, None, None, 38, None, 95]
+    assert series[-1] == {"total_tokens": 95, "reference_estimated_usd": pytest.approx(
+        5 * (10 * 4 + 2 * 20 + 3 * .2 + 4 * 5) / 1_000_000)}
+    assert sum(p["total_tokens"] for p in series if p) == entry["tokens"]["total_tokens"]
+    assert sum(p["reference_estimated_usd"] for p in series if p) == pytest.approx(
+        entry["reference_estimated_usd"])
+    assert other["daily"][-2]["total_tokens"] == 19 and other["daily"][-1] is None
+    assert public(fleet, (TODAY + 1) * DAY)["entries"][0]["daily"] == series[1:] + [None]
+
+
+def test_daily_zero_requires_a_real_sample_and_weekly_reports_stay_weekly(fleet):
+    raw = reading({TODAY: 1})
+    raw["usage_days"][str(TODAY - 1)] = daily(0)
+    raw.pop("model_usage")
+    for snapshot in raw["usage_days"].values():
+        snapshot.pop("model_usage")
+        for key in usage.TOKEN_FIELDS:
+            snapshot["token_usage"][key] = raw["token_usage"][key] = 0
+    publish(fleet, "s1", raw)
+    add_held_slot(fleet, 2, "a1", now=NOW - 10 * DAY)
+    legacy = reading({TODAY - 1: 9})
+    legacy.pop("usage_days")
+    publish(fleet, "s2", legacy)
+    entry = public(fleet)["entries"][0]
+    assert entry["tokens"]["total_tokens"] == 9 * 19
+    assert entry["daily"] == [None] * 6 + [{"total_tokens": 0, "reference_estimated_usd": 0}]

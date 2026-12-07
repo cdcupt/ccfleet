@@ -553,7 +553,8 @@ class UsageLedgerStoreMixin:
                 ):
                     current_rows += 1
                     try:
-                        saved["days"].append(_read_day(row["snapshot_json"], row["day"], now))
+                        snapshot = _read_day(row["snapshot_json"], row["day"], now)
+                        saved["days"].append({"day": row["day"], **snapshot})
                     except (ValueError, TypeError, KeyError, OverflowError):
                         saved["needs_review"] = 1
                 if not current_rows:
