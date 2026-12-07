@@ -763,3 +763,45 @@ def test_openrouter_exact_url_validated_and_queried(client, monkeypatch, capsys)
     assert urls == ["https://ccfleet.io/openrouter/v1/models?discover=1&model=deepseek%2Fdeepseek-v4.1-flash-1017"]
     assert run(["openrouter", "--model", "https://openrouter.ai@example.com/" + slug]) == 2
     assert len(urls) == 1 and not client.calls
+
+
+def test_devin_trial_uses_checked_hidden_key_and_standard_permissions(client, monkeypatch, capsys):
+    token = "cct_" + "a" * 64
+    main = client.loaded["main"]
+    monkeypatch.delenv("CCFLEET_DEVIN_TRIAL_KEY", raising=False)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr(client.loaded["getpass"], "getpass", lambda _: token)
+    calls = status(client, monkeypatch, state="ready", model="claude-opus-5-5")
+    path = client.loaded["home"]() / "devin-trial.json"
+    assert main(["devin", "--check"]) == 0 and not client.calls
+    assert calls == [("https://ccfleet.io/trial/v1/status", token, {"method": "GET"})]
+    assert path.stat().st_mode & 0o777 == 0o600
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    assert main(["devin", "-c", "-p", "hello"]) == 0
+    cmd, kwargs, tmp, settings, mode = client.calls[-1]
+    assert cmd[-4:] == ["--continue", "-p", "--", "hello"]
+    assert cmd[cmd.index("--permission-mode") + 1] == "default"
+    assert token not in " ".join(cmd) and mode == 0o600 and not tmp.exists()
+    assert settings["env"]["ANTHROPIC_BASE_URL"] == "https://ccfleet.io/trial"
+    assert kwargs["env"]["ANTHROPIC_AUTH_TOKEN"] == token
+    assert main(["devin", "--forget-key"]) == 0 and not path.exists()
+    out = capsys.readouterr()
+    assert token not in out.out + out.err
+
+
+@pytest.mark.parametrize("state", ["busy", "unavailable", "paused", "limit", None, {}])
+def test_devin_denied_trial_never_launches_or_caches(client, monkeypatch, state):
+    monkeypatch.setenv("CCFLEET_DEVIN_TRIAL_KEY", "cct_" + "b" * 64)
+    status(client, monkeypatch, state=state, model="claude-opus-5-5")
+    assert client.loaded["main"](["devin"]) == 2 and not client.calls
+    assert not (client.loaded["home"]() / "devin-trial.json").exists()
+
+
+def test_devin_private_requires_live_provider_and_never_uses_trial(client, monkeypatch):
+    main = client.loaded["main"]
+    profile(client, provider="devin", slot_ids=["slot-one"])
+    status(client, monkeypatch, provider="anthropic")
+    assert main(["devin", "--private"]) == 2 and not client.calls
+    status(client, monkeypatch, provider="devin")
+    assert main(["devin", "--private"]) == 0
+    assert client.calls[-1][3]["env"]["ANTHROPIC_BASE_URL"] == "https://fleet.invalid"
