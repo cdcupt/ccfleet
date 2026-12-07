@@ -112,3 +112,39 @@ def test_usage_pages_respect_separate_product_and_admin_hosts(monkeypatch):
             "Host": "admin.example.test", **basic(cfg.admin_token)}).status == 200
     finally:
         generator.close()
+
+
+@pytest.mark.parametrize("prefix", ["", "/en", "/zh"])
+def test_personal_usage_never_appears_on_public_routes_or_other_accounts(site, prefix):
+    from tests.test_gateway_access import add_held_slot
+    from tests.test_usage_ledger import DAY, publish, reading
+
+    store, sign_in, _ = site
+    alice = sign_in("alice", "al-one-ce@example.test", quota=1)
+    bob = sign_in("bob", "al-two-ce@example.test", quota=1)
+    outsider = sign_in("outsider", "al-three-ce@example.test")
+    visitor = Browser(alice.port)
+    now = time.time()
+    today = int(now // DAY)
+    for index, browser, samples in [(1, alice, 133), (2, bob, 244)]:
+        add_held_slot(store, index, browser.account["id"], now=now - 10 * DAY)
+        assert publish(store, f"s{index}", reading({today - 1: samples, today: 2}, now), now=now) == 2
+    for who, own, other in [(alice, "2,527", "4,636"), (bob, "4,636", "2,527")]:
+        target = prefix + "/account/usage?account_id=" + outsider.account["id"] + "&rank=1"
+        response = who.call("GET", target)
+        assert response.status == 200 and response.getheader("Cache-Control") == "no-store"
+        assert response.body.count('class="usage-trend"') == 1
+        assert 'class="usage-charge-sheet"' in response.body
+        assert f'title="{own} ' in response.body and f'title="{other} ' not in response.body
+        assert 'id="usage-ranking"' not in response.body
+    for who in (visitor, alice, bob, outsider):
+        home = who.call("GET", prefix + "/").body
+        assert home.count('<tr class="usage-ranking-row">') == 2
+        assert "2.57K" in home and "4.67K" in home
+        for marker in ('class="usage-trend"', 'class="usage-model-detail"', 'class="usage-charge-sheet"',
+                       'class="usage-rate-strip"', 'class="usage-method"', '2,527 ', '4,636 ', 'Claude Sonnet 4.5'):
+            assert marker not in home
+    for who in (visitor, outsider):
+        page = who.call("GET", prefix + "/account/usage?account_id=" + alice.account["id"]).body
+        assert 'class="usage-trend"' not in page and 'class="usage-charge-sheet"' not in page
+        assert "2,527 " not in page and "4,636 " not in page

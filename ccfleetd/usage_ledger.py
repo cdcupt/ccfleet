@@ -526,7 +526,7 @@ class UsageLedgerStoreMixin:
                     continue
         return changed
 
-    def public_usage_ledger(self, now: float) -> dict:
+    def public_usage_ledger(self, now: float, *, account_id: Optional[str] = None) -> dict:
         """Internal source DTO. Public serializers must emit only masked account totals."""
         if not _instant(now):
             raise ValueError("invalid usage ledger clock")
@@ -536,7 +536,9 @@ class UsageLedgerStoreMixin:
                 "SELECT u.* FROM usage_ledger_sources u "
                 "JOIN accounts a ON a.id=u.account_id LEFT JOIN private_owner_nodes p ON "
                 "p.node_id=u.node_id AND p.account_id=u.account_id "
-                "WHERE u.private=0 OR (p.public_usage_enabled=1 AND a.role='admin')"
+                "WHERE (u.private=0 OR (p.public_usage_enabled=1 AND a.role='admin')) "
+                "AND (? IS NULL OR u.account_id=?)",
+                (account_id, account_id),
             ).fetchall()
             rows = []
             for source in sources:

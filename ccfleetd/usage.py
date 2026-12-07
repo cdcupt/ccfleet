@@ -1,4 +1,4 @@
-"""Public masked-identity ranking using a common API reference for observed tokens.
+"""Public totals and account-scoped details use the same measured token categories.
 
 Legacy token totals remain useful. Model labels/costs require new matched model
 observations: a common reference conversion does not infer historical models.
@@ -11,7 +11,7 @@ import math
 import re
 from collections.abc import Mapping
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Optional
 
 from ccfleet_agent import model_usage
 from ccfleet_agent.relay_metrics import DAY_SECONDS, MAX_COUNTER, WINDOW_DAYS
@@ -244,8 +244,8 @@ def _entry(data, handle=None):
                           else "unknown", "models": models}
 
 
-def public_summary(store: Any, cfg: Any, now: float) -> dict[str, Any]:
-    """Telemetry failures cannot break the homepage or disclose stored raw values."""
+def _summary(store, cfg, now, *, account_id=None, latest=None):
+    """Compute measurements internally. Restrict owner queries before grouping and rank limits."""
     start = None
     try:
         instant = performance._instant(now)
@@ -256,34 +256,43 @@ def public_summary(store: Any, cfg: Any, now: float) -> dict[str, Any]:
         start = datetime.fromtimestamp(first * DAY_SECONDS, timezone.utc).date().isoformat()
         result = _empty(start)
         nodes = {node["id"] for node in store.list_nodes()
-                     if isinstance(node, Mapping) and not node.get("private_owner")
+                 if isinstance(node, Mapping) and not node.get("private_owner")
                  and isinstance(node.get("id"), str)
                  and type(node.get("enabled")) in (int, bool) and node["enabled"] == 1}
-        latest = store.latest_heartbeats()
-        try:
-            accounts = {row["id"]: {"masked_handle": _masked_handle(row.get("handle")),
-                                     "masked_email": _masked_email(row.get("email"))}
-                        for row in store.list_accounts()
-                        if isinstance(row, Mapping) and isinstance(row.get("id"), str)}
-        except Exception:
-            accounts = {}
+        if latest is None:
+            latest = store.latest_heartbeats()
+        accounts = {}
+        if account_id is None:
+            try:
+                accounts = {row["id"]: {"masked_handle": _masked_handle(row.get("handle")),
+                                         "masked_email": _masked_email(row.get("email"))}
+                            for row in store.list_accounts()
+                            if isinstance(row, Mapping) and isinstance(row.get("id"), str)}
+            except Exception:
+                accounts = {}
         groups, all_data = {}, _bucket()
-        ledger = (store.public_usage_ledger(instant) if hasattr(store, "public_usage_ledger")
-                  else {"sources": []})
-        sources = ledger["sources"]
+        sources = []
+        if hasattr(store, "public_usage_ledger"):
+            sources = store.public_usage_ledger(instant, account_id=account_id)["sources"]
+            if account_id is not None:
+                sources = [s for s in sources if s["account_id"] == account_id]
         covered = {source["source_key"] for source in sources if source["days"]}
         incomplete = any(source["needs_review"] for source in sources)
         for source in sources:
             for saved in source["days"]:
                 group = groups.setdefault(source["account_id"], _bucket())
-                daily = group.setdefault("daily", {})
-                counts = daily.setdefault(saved["day"],
-                                          dict.fromkeys((*TOKEN_FIELDS, "samples"), 0))
-                for key in counts:
-                    counts[key] = _sum((counts[key], saved["token_usage"][key]))
+                if account_id is not None:
+                    daily = group.setdefault("daily", {})
+                    counts = daily.setdefault(
+                        saved["day"], dict.fromkeys((*TOKEN_FIELDS, "samples"), 0))
+                    for key in counts:
+                        counts[key] = _sum((counts[key], saved["token_usage"][key]))
                 _add(group, saved)
-                _add(all_data, saved)
+                if account_id is None:
+                    _add(all_data, saved)
         for slot in performance._active_slots(store.list_slots(), nodes):
+            if account_id is not None and slot["held_by"] != account_id:
+                continue
             result["eligible_slots"] += 1
             report = performance._current_report(slot, latest.get(slot["node_id"]), slot["node_id"],
                                                  instant, age)
@@ -299,7 +308,13 @@ def public_summary(store: Any, cfg: Any, now: float) -> dict[str, Any]:
                 continue
             group = groups.setdefault(slot["held_by"], _bucket())
             _add(group, report)
-            _add(all_data, report)
+            if account_id is None:
+                _add(all_data, report)
+        if account_id is not None:
+            group = groups.get(account_id)
+            if group and (group["usage_eligible_messages"] or group["usage_samples"]):
+                result["entry"] = {**_entry(group), "daily": _daily_series(group, first)}
+            return result
         totals = _entry(all_data)
         for key in (*COUNTERS, *MODEL_COVERAGE_FIELDS, "model_state",
                     "unpriced_samples", "tokens", "token_state",
@@ -310,7 +325,6 @@ def public_summary(store: Any, cfg: Any, now: float) -> dict[str, Any]:
                     "estimated_usd", "cost_state"):
             result[key] = totals[key]
         entries = [{**_entry(value), **accounts.get(holder, {"masked_email": None}),
-                    "daily": _daily_series(value, first),
                     "member_code": _member_code(holder, getattr(cfg, "cookie_secret", None))}
                    for holder, value in groups.items()
                    if value["usage_eligible_messages"] or value["usage_samples"]]
@@ -335,3 +349,79 @@ def public_summary(store: Any, cfg: Any, now: float) -> dict[str, Any]:
         return result
     except Exception:
         return _empty(start)
+
+
+def valid_count(value: Any) -> Optional[int]:
+    return value if type(value) is int and 0 <= value <= 2**63 - 1 else None
+
+
+def price_known(reading: Mapping[str, Any]) -> bool:
+    value = reading.get("estimated_usd")
+    try:
+        return (reading.get("cost_state") in ("complete", "partial")
+                and type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 10**15)
+    except (OverflowError, ValueError):
+        return False
+
+
+def reference_quote(reading: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+    """A common conversion must cover exactly the displayed observed categories."""
+    tokens = reading.get("reference_tokens")
+    if (reading.get("reference_model") != REFERENCE_MODEL or not isinstance(tokens, Mapping)
+            or tokens != reading.get("tokens")
+            or not all(field in tokens for field in REFERENCE_RATES)
+            or valid_count(tokens.get("total_tokens")) is None
+            or not valid_count(reading.get("usage_samples"))
+            or reading.get("reference_cost_state") != reading.get("token_state")):
+        return None
+    for field in REFERENCE_RATES:
+        count = tokens.get(field)
+        if count is None and field in ("cache_read_input_tokens", "cache_creation_input_tokens"):
+            continue
+        if valid_count(count) is None:
+            return None
+    if tokens["total_tokens"] != sum(tokens[field] or 0 for field in REFERENCE_RATES):
+        return None
+    quote = {"estimated_usd": reading.get("reference_estimated_usd"),
+             "cost_state": reading.get("reference_cost_state")}
+    if (not price_known(quote)
+            or quote["cost_state"] == "complete"
+            and any(tokens[field] is None for field in REFERENCE_RATES)):
+        return None
+    expected = math.fsum((tokens[field] or 0) * rate
+                         for field, rate in REFERENCE_RATES.items()) / 1_000_000
+    return (quote if math.isclose(quote["estimated_usd"], expected,
+                                  rel_tol=1e-12, abs_tol=1e-12) else None)
+
+
+def ranking_projection(report):
+    """Allowlist only the public columns before handing data to the homepage."""
+    rows = []
+    for entry in report["entries"][:MAX_ENTRIES]:
+        if not isinstance(entry, Mapping):
+            continue
+        quote = reference_quote(entry)
+        tokens = entry.get("tokens")
+        total = valid_count(tokens.get("total_tokens")) if isinstance(tokens, Mapping) else None
+        rows.append({"rank": entry.get("rank") if quote else None,
+                     "masked_handle": entry.get("masked_handle"),
+                     "masked_email": entry.get("masked_email"),
+                     "member_code": entry.get("member_code"),
+                     "tokens": {"total_tokens": total},
+                     "reference_estimated_usd": quote["estimated_usd"] if quote else None,
+                     "reference_cost_state": quote["cost_state"] if quote else "unknown"})
+    return {"state": report["state"], "entries": rows,
+            "omitted_entries": report["omitted_entries"]}
+
+
+def public_summary(store: Any, cfg: Any, now: float) -> dict[str, Any]:
+    return ranking_projection(_summary(store, cfg, now))
+
+
+def owner_summary(store, cfg, now, account_id, *, latest=None):
+    """Use the session's exact account ID before grouping, independent of public rank."""
+    if not isinstance(account_id, str) or not account_id:
+        return {"entry": None}
+    result = _summary(store, cfg, now, account_id=account_id, latest=latest)
+    return {"window_start_day": result["window_start_day"],
+            "reference_pricing": result["reference_pricing"], "entry": result.get("entry")}

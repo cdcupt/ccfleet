@@ -57,6 +57,7 @@ from . import (
     status,
     traffic,
     traffic_ui,
+    usage,
     usage_trend,
     wallet,
     wallet_access,
@@ -113,7 +114,10 @@ from .store import (
     StoreError,
     SubscriptionReleaseBlocked,
 )
-from .usage import REFERENCE_MODEL, REFERENCE_RATES, WINDOW_DAYS
+from .usage import REFERENCE_RATES, WINDOW_DAYS
+from .usage import price_known as _public_usage_price_known
+from .usage import reference_quote as _public_usage_reference
+from .usage import valid_count as _public_usage_count
 
 # Read only this signed-in account's rendered quota area; never replace its
 # connection instructions, inputs or disclosures. One five-minute bounded run.
@@ -696,163 +700,15 @@ border:1px solid var(--rule-soft);border-radius:12px}
 .site .relay-usage p{line-height:1.65}
 .site .usage-ranking{margin-top:64px;padding:32px 34px;box-shadow:var(--shadow);
 border:1px solid var(--rule);border-radius:var(--radius)}
-.usage-ranking-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;
-gap:8px 20px;padding-bottom:16px;border-bottom:1px solid var(--rule-soft)}
 .usage-ranking h2{margin:0;font-family:var(--serif);font-size:clamp(26px,3vw,32px);
 font-weight:500;letter-spacing:-.022em}
 .usage-ranking p{font-size:13.5px;line-height:1.65;color:var(--muted);margin:10px 0}
 .usage-ranking p>.bi-inline>.copy-en,.usage-ranking p>.bi-inline>.copy-zh{display:inline}
-.usage-ranking .usage-ranking-lead{margin:0;font-size:13px;font-weight:560;color:var(--acc)}
-.usage-rate-strip{margin:18px 0 20px;padding:18px 20px;border:1px solid var(--rule);
-border-radius:14px;background:var(--surface-subtle)}
-.usage-rate-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;
-gap:4px 16px;margin-bottom:12px}
-.usage-rate-title{font-size:13px;font-weight:660;color:var(--ink);letter-spacing:-.005em}
-.usage-rate-basis{font-size:12px;color:var(--muted)}
-.usage-rate-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.usage-rate-card{padding:12px 14px;border:1px solid var(--rule-soft);border-radius:var(--radius-md);
-background:var(--panel);min-width:0}
-.usage-rate-card.is-dominant{border-color:var(--acc-line);background:var(--inset)}
-.usage-rate-label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:620;
-color:var(--muted)}
-.usage-rate-dot{width:8px;height:8px;border-radius:50%;flex:none}
-.usage-dot-input{background:var(--slot-assigned)}
-.usage-dot-output{background:var(--ink)}
-.usage-dot-write{background:var(--acc-brand)}
-.usage-dot-read{background:var(--muted)}
-.usage-rate-price{margin-top:6px;font-family:var(--serif);font-size:21px;font-weight:500;
-line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums}
-.usage-rate-price span{font-family:var(--sans);font-size:11.5px;font-weight:500;color:var(--muted);
-margin-left:3px}
-.usage-rate-note{display:block;margin-top:4px;font-size:11.5px;line-height:1.45;color:var(--muted)}
-.usage-rate-why{margin:12px 0 0;font-size:12.5px;line-height:1.6;color:var(--muted)}
-.usage-ranking-sheet{max-width:100%;overflow-x:auto;border:1px solid var(--rule);
-border-radius:14px;margin:18px 0 14px;background:var(--panel)}
-.usage-ranking table{width:100%;min-width:460px;border-collapse:collapse;font-size:14px}
-.usage-ranking th,.usage-ranking td{padding:16px 20px;text-align:left;vertical-align:top;
-border-bottom:1px solid var(--rule-soft);font-variant-numeric:tabular-nums}
-.usage-ranking thead th{background:var(--surface-subtle);font-size:12px;color:var(--muted);
-letter-spacing:.02em;white-space:nowrap;border-bottom:1px solid var(--rule)}
-.usage-ranking tbody th{background:none;text-transform:none}
-.usage-ranking .usage-ranking-row th,.usage-ranking .usage-ranking-row td{border-bottom:0;
-padding-bottom:12px}
-.usage-ranking .usage-rank{width:64px;color:var(--muted);font-size:13px;font-weight:660;
-padding-top:18px}
-.usage-ranking .usage-user{min-width:140px;padding-top:18px;font-weight:680;color:var(--ink)}
-.usage-ranking .usage-observed{min-width:120px}
-.usage-ranking .usage-observed>strong,.usage-estimate-value{font-size:20px;font-weight:720;
-line-height:1.3;color:var(--ink);white-space:nowrap}
-.usage-ranking small{display:block;margin-top:4px;font-size:12px;line-height:1.5;
-color:var(--muted)}
-.usage-ranking .usage-estimate{min-width:190px}
-.usage-estimate-value{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
 .usage-ranking .usage-badge{display:inline-flex;font-size:11.5px;font-weight:650;line-height:1.35;
 padding:2px 8px;border-radius:var(--radius-pill);color:var(--acc);background:var(--acc-soft);
 border:1px solid var(--acc-line);margin-left:6px;vertical-align:middle}
-.usage-estimate-value .usage-badge{margin-left:0}
-.usage-ranking .usage-ranking-detail>td{padding:0 20px 20px;white-space:normal}
-.usage-ranking details{text-transform:none;font-weight:400}
-.usage-ranking summary{cursor:pointer;color:var(--acc);font-size:12.5px;font-weight:620;
-line-height:1.65;padding-block:5px}
-.usage-ranking .usage-reported-models{display:block;
-margin-top:6px;color:var(--muted);font-size:12px;font-weight:500;line-height:1.55;
-white-space:normal;overflow-wrap:anywhere;max-width:34ch}
-.usage-ranking .usage-model-coverage{display:block;max-width:none;white-space:normal;
-font-weight:400;color:var(--muted);font-size:12.5px;line-height:1.6;margin:8px 0 6px}
-.usage-ranking .usage-models{display:grid;gap:10px;margin:10px 0 0}
-.usage-family-summary{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
-.usage-family{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px;
-padding:5px 11px;border:1px solid var(--rule-soft);border-radius:var(--radius-pill);font-size:12px;
-background:var(--surface-subtle)}
-.usage-family-fable{border-color:var(--acc-line);background:var(--acc-soft);color:var(--ink)}
-.usage-family-other{color:var(--muted)}
-.usage-charge-sheet{margin:0 0 12px;padding:14px 16px;border:1px solid var(--rule-soft);
-border-radius:12px;background:var(--surface-subtle)}
-.usage-charge-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;
-gap:6px 14px;margin-bottom:10px}
-.usage-charge-title{font-size:12px;font-weight:650;color:var(--ink)}
-.usage-blended{display:inline-flex;align-items:center;padding:2px 9px;
-border-radius:var(--radius-pill);background:var(--panel);border:1px solid var(--rule);
-font-size:11.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
-.usage-mix-bar{display:flex;height:7px;border-radius:99px;overflow:hidden;background:var(--rule-soft);
-gap:1px;margin:0 0 12px}
-.usage-mix-seg{height:100%;min-width:2px}
-.usage-mix-input{background:var(--slot-assigned)}
-.usage-mix-output{background:var(--ink)}
-.usage-mix-write{background:var(--acc-brand)}
-.usage-mix-read{background:var(--muted);opacity:.45}
-.usage-charge-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.usage-charge-cell{padding:10px 12px;border:1px solid var(--rule-soft);
-border-radius:var(--radius-sm);background:var(--panel);min-width:0}
-.usage-charge-top{display:flex;justify-content:space-between;align-items:baseline;gap:6px;
-font-size:11.5px;color:var(--muted)}
-.usage-charge-cat{display:inline-flex;align-items:center;gap:5px;font-weight:600;color:var(--ink)}
-.usage-charge-rate{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap}
-.usage-charge-usd{margin-top:5px;font-size:15.5px;font-weight:700;color:var(--ink);
-font-variant-numeric:tabular-nums}
-.usage-charge-meta{margin-top:3px;font-size:11.5px;color:var(--muted);
-font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:3px 6px;align-items:baseline}
-.usage-ranking .usage-family-heading{margin:16px 0 8px;font-size:13.5px;font-weight:680;
-color:var(--ink)}
-.usage-ranking .usage-model-explanation{font-size:12.5px;line-height:1.6;color:var(--muted)}
-.usage-model{padding:16px 18px;border:1px solid var(--rule-soft);border-radius:var(--radius-md);
-background:var(--inset);white-space:normal;min-width:0}
-.usage-model-head{display:flex;flex-wrap:wrap;justify-content:space-between;
-align-items:baseline;gap:6px 16px}
-.usage-model-name{font-size:13.5px;font-weight:660;overflow-wrap:anywhere;color:var(--ink)}
-.usage-model-value{font-size:15px;font-weight:700;white-space:nowrap;color:var(--ink)}
-.usage-model-rates{display:block;margin-top:4px;font-size:11.5px;color:var(--muted);
-font-family:var(--mono)}
-.usage-token-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
-.usage-token-grid>div{padding:8px 10px;border-radius:var(--radius-sm);background:var(--panel);
-border:1px solid var(--rule-soft);min-width:0}
-.usage-token-grid dt{font-size:11.5px;color:var(--muted);text-transform:none;letter-spacing:0}
-.usage-token-grid dd{margin:3px 0 0;font-size:14px;color:var(--ink);font-weight:660;
-display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
-.usage-token-usd{font-size:12px;font-weight:580;color:var(--acc);font-variant-numeric:tabular-nums}
-.usage-ranking .usage-method{border-top:1px solid var(--rule-soft);padding-top:14px;margin-top:16px}
-.usage-rate-table-wrap{max-width:100%;overflow-x:auto;margin:14px 0;border:1px solid var(--rule);
-border-radius:var(--radius-md);background:var(--panel)}
-.usage-ranking table.usage-rate-table{min-width:520px;font-size:12.5px}
-.usage-ranking table.usage-rate-table th,.usage-ranking table.usage-rate-table td{
-padding:9px 12px;white-space:nowrap;border-bottom:1px solid var(--rule-soft)}
-.usage-ranking table.usage-rate-table tbody tr:last-child td{border-bottom:0}
-.usage-ranking table.usage-rate-table td:first-child{font-weight:620;color:var(--ink)}
-.usage-ranking table.usage-rate-table td:not(:first-child){font-variant-numeric:tabular-nums;
-color:var(--muted)}
-.usage-ranking .usage-units{font-size:12px;margin:0}
-.usage-ranking .usage-scope{color:var(--ink);font-size:13px}
-.usage-ranking .usage-token{font-variant-numeric:tabular-nums}
-.usage-ranking .usage-ranking-empty{padding:20px;color:var(--muted)}
-@media(max-width:860px){.usage-rate-grid,.usage-charge-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.site .usage-ranking{padding:22px 16px;margin-top:44px}
-.usage-rate-strip{padding:14px}
-.usage-ranking-sheet{overflow-x:visible}
-.usage-ranking-sheet>table{min-width:0;display:block}
-.usage-ranking-sheet>table>thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;
-overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.usage-ranking-sheet>table>tbody{display:block}
-.usage-ranking .usage-ranking-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-gap:10px 12px;padding:16px 14px 10px;border-left:0}
-.usage-ranking .usage-ranking-row th,.usage-ranking .usage-ranking-row td{display:block;
-padding:0;border:0;min-width:0;white-space:normal}
-.usage-ranking .usage-rank{grid-column:1 / -1;width:auto;padding:0;font-size:12px;
-color:var(--acc)}
-.usage-ranking .usage-user{grid-column:1 / -1;padding:0;font-size:15px}
-.usage-ranking .usage-observed{grid-column:1}
-.usage-ranking .usage-estimate{grid-column:2}
-.usage-ranking .usage-ranking-detail{display:block;border-left:0}
-.usage-ranking .usage-ranking-detail>td{display:block;width:100%;padding:4px 14px 18px}
-.usage-ranking h2{font-size:24px}.usage-model{padding:14px}
-.usage-token-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.usage-charge-sheet{padding:12px}
-.usage-charge-grid{gap:8px}
-.usage-charge-cell{padding:9px 10px}
-.usage-charge-top{gap:4px;font-size:11px}
-.usage-charge-cat{white-space:nowrap}
-.usage-charge-rate{font-size:10.5px}
-.usage-ranking .usage-observed>strong,.usage-estimate-value{font-size:17px}
-.usage-ranking .usage-reported-models{font-size:12px;max-width:none}}
+.usage-ranking h2{font-size:24px}}
 .site .row-line.release{border-top:1px solid var(--rule-soft);margin-top:8px;padding-block:20px}
 .site .row-line.release .check{line-height:1.65}
 .site .row-line.release button{white-space:normal}
@@ -1187,7 +1043,7 @@ def _shell(title: str, body: str, refresh: str = "", extra_css: str = "", *,
     at more than one address names the one to keep in ``canonical``.
     """
     if here == "/":
-        extra_css += usage_trend.CSS
+        extra_css += USAGE_CSS + EXTRA_CSS
     nav_zh = {"Overview": "概览", "Slots & pricing": "槽位与价格",
               "Guide": "使用指南", "How it works": "工作原理",
               "Status": "服务状态", "Privacy": "隐私", "Terms": "条款"}
@@ -1257,10 +1113,6 @@ def _shell(title: str, body: str, refresh: str = "", extra_css: str = "", *,
 _HERE = ' class="here"'
 
 
-def _public_usage_count(value: Any) -> Optional[int]:
-    return value if type(value) is int and 0 <= value <= 2**63 - 1 else None
-
-
 def _public_usage_number(value: Any) -> str:
     count = _public_usage_count(value)
     return f"{count:,}" if count is not None else "—"
@@ -1288,15 +1140,6 @@ def _public_usage_token(value: Any) -> str:
             f'data-aria-label-en="{english}" data-aria-label-zh="{chinese}">{shown}</span>')
 
 
-def _public_usage_price_known(reading: Mapping[str, Any]) -> bool:
-    value = reading.get("estimated_usd")
-    try:
-        return (reading.get("cost_state") in ("complete", "partial")
-                and type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 10**15)
-    except (OverflowError, ValueError):
-        return False
-
-
 def _public_usage_value(reading: Mapping[str, Any]) -> str:
     value = reading.get("estimated_usd")
     if not _public_usage_price_known(reading):
@@ -1307,36 +1150,6 @@ def _public_usage_value(reading: Mapping[str, Any]) -> str:
 def _public_usage_badge(reading: Mapping[str, Any]) -> str:
     return ('<span class="usage-badge">' + label("Partial", "部分覆盖", inline=True) + '</span>'
             if reading.get("cost_state") == "partial" else '')
-
-
-def _public_usage_reference(reading: Mapping[str, Any]) -> Optional[dict[str, Any]]:
-    """A common conversion must cover exactly the displayed observed categories."""
-    tokens = reading.get("reference_tokens")
-    if (reading.get("reference_model") != REFERENCE_MODEL or not isinstance(tokens, Mapping)
-            or tokens != reading.get("tokens")
-            or not all(field in tokens for field in REFERENCE_RATES)
-            or _public_usage_count(tokens.get("total_tokens")) is None
-            or not _public_usage_count(reading.get("usage_samples"))
-            or reading.get("reference_cost_state") != reading.get("token_state")):
-        return None
-    for field in REFERENCE_RATES:
-        count = tokens.get(field)
-        if count is None and field in ("cache_read_input_tokens", "cache_creation_input_tokens"):
-            continue
-        if _public_usage_count(count) is None:
-            return None
-    if tokens["total_tokens"] != sum(tokens[field] or 0 for field in REFERENCE_RATES):
-        return None
-    quote = {"estimated_usd": reading.get("reference_estimated_usd"),
-             "cost_state": reading.get("reference_cost_state")}
-    if (not _public_usage_price_known(quote)
-            or quote["cost_state"] == "complete"
-            and any(tokens[field] is None for field in REFERENCE_RATES)):
-        return None
-    expected = math.fsum((tokens[field] or 0) * rate
-                         for field, rate in REFERENCE_RATES.items()) / 1_000_000
-    return (quote if math.isclose(quote["estimated_usd"], expected,
-                                  rel_tol=1e-12, abs_tol=1e-12) else None)
 
 
 def _public_usage_coverage(reading: Mapping[str, Any]) -> str:
@@ -1477,7 +1290,7 @@ def _format_share(count: Optional[int], total: Optional[int]) -> str:
 
 
 def _public_usage_rate_strip() -> str:
-    """Always-visible Opus 5.5 standard API rate card above the ranking table."""
+    """Reference prices in the private rate guide."""
     cards = (
         ("input", "Input", "输入", REFERENCE_RATES["input_tokens"],
          "Uncached prompt text", "未缓存的新提示文本", False),
@@ -1784,7 +1597,7 @@ def _public_usage_rate_schedule() -> str:
 def _public_usage_method(report: Mapping[str, Any]) -> str:
     source = '<details class="usage-method"><summary>' + label(
         "Method, coverage & prices", "统计范围与价格", inline=True) + '</summary>'
-    source += '<p>' + _public_usage_coverage(report) + '</p><p>' + label(
+    source += '<p>' + label(
         "Think of one price list applied to everyone's recorded tokens. The ranking uses "
         "Opus 5.5 standard global API rates per million tokens: input $4, output $20, "
         "cache write $5 (5 minutes), cache read $0.20. Each category is counted once. "
@@ -1836,7 +1649,7 @@ def _public_usage_method(report: Mapping[str, Any]) -> str:
     return source + '</details>'
 
 
-def public_usage_panel(ranking: Any) -> str:
+def _ranking_rows(ranking: Any):
     """Pair a common reference value with its full matching observed token scope."""
     report = ranking if isinstance(ranking, Mapping) else {}
     entries = report.get("entries") if report.get("state") in ("partial", "ready") else []
@@ -1858,86 +1671,511 @@ def public_usage_panel(ranking: Any) -> str:
                 r"[A-Za-z0-9._%+-]•••[A-Za-z0-9._%+-])", email)):
             masked = escape(email)
         rank = _public_usage_count(entry.get("rank"))
-        reference = _public_usage_reference(entry)
-        known = reference is not None
-        rank_text = (str(rank) if known and rank is not None and 1 <= rank <= 50
-                     else label("Not ranked yet", "暂未排名", inline=True))
+        reference = {"estimated_usd": entry.get("reference_estimated_usd"),
+                     "cost_state": entry.get("reference_cost_state")}
         recorded = entry.get("tokens")
         recorded = recorded if isinstance(recorded, Mapping) else {}
         recorded_known = _public_usage_count(recorded.get("total_tokens")) is not None
+        known = recorded_known and _public_usage_price_known(reference)
+        rank_text = (str(rank) if known and rank is not None and 1 <= rank <= 50
+                     else label("Not ranked yet", "暂未排名", inline=True))
         value = (_public_usage_value(reference) if known else
                  label("Reference unavailable", "暂无参考折算", inline=True) if recorded_known else
                  label("No measurement yet", "暂无观测", inline=True))
-        if known:
-            scope = label("Opus 5.5 reference · same rates for everyone",
-                          "Opus 5.5 参考折算 · 所有人采用同一价格", inline=True)
-            token_scope = label("Recorded tokens", "已记录 Token", inline=True)
-        elif recorded_known:
-            scope = label("A matching reference conversion is not available yet.",
-                          "暂缺与这些用量匹配的参考折算。", inline=True)
-            token_scope = label("Recorded tokens", "已记录 Token", inline=True)
-        else:
-            scope = label("No token measurement is available yet.",
-                          "暂缺 Token 用量观测。", inline=True)
-            token_scope = label("No measurement yet", "暂无观测", inline=True)
-        badge = _public_usage_badge(reference) if known else ''
-        total = recorded.get("total_tokens")
-        amount = (_public_usage_token(total) if _public_usage_count(total) is not None else
+        badge = _public_usage_badge(reference) if known else ""
+        amount = (_public_usage_token(recorded["total_tokens"]) if recorded_known else
                   label("Usage unavailable", "暂无用量信息", inline=True))
-        rows.append('<tr class="usage-ranking-row"><td class="usage-rank">' + rank_text
-                    + '</td><th class="usage-user" scope="row">' + masked
-                    + '<small class="usage-reported-models">'
-                    + _public_usage_model_summary(entry)
-                    + '</small></th><td class="usage-observed"><strong>'
-                    + amount + '</strong><small>' + token_scope + '</small></td>'
-                    '<td class="usage-estimate"><div class="usage-estimate-value">'
-                    + value + badge + '</div><small class="usage-estimate-scope">' + scope
-                    + '</small></td></tr><tr class="usage-ranking-detail"><td colspan="4">'
-                    + _public_usage_trend(entry, reference, report.get("window_start_day"))
-                    + _public_usage_models(entry.get("models"), entry, reference) + '</td></tr>')
-    empty = ('<tr><td colspan="4" class="usage-ranking-empty">' + label(
-        "No publishable usage observations yet. New valid reports are needed; unknown is not zero.",
-        "暂无可公开的用量观测。需要新的有效报告；未知不是零。", inline=True) + '</td></tr>')
-    source = ('<section class="card usage-ranking" id="usage-ranking" '
-              'aria-labelledby="usage-ranking-title"><div class="usage-ranking-head">'
-              '<h2 id="usage-ranking-title">')
-    source += label("Measured usage ranking", "观测用量排行", inline=True) + '</h2>'
-    source += '<p class="usage-ranking-lead">' + label(
-        "Last 7 UTC days · ranked by one common Opus 5.5 API reference",
-        "最近 7 个 UTC 日期 · 统一按 Opus 5.5 API 参考折算排名",
-        inline=True) + '</p></div><p class="usage-scope">' + label(
-        "Each row is a real user with recorded activity. We apply the same reference prices "
-        "to everyone's recorded input, output and cache tokens, even when the original model "
-        "was not recorded. Saved daily usage stays with the same user when a slot goes "
-        "offline or changes; it expires normally from this seven-day window. "
-        "Dollar values cover the tokens shown in the same row. This is a comparison value, "
-        "not a bill or your remaining Claude quota. Model families are shown separately "
-        "below each row.",
-        "每一行都来自有实际活动的真实用户。我们用同一参考价格折算每个人已记录的输入、输出"
-        "和缓存 Token，即使没有记录原模型，也能参与排行。槽位离线或更换后，已保存的每日用量"
-        "仍归属于同一用户，并按七个 UTC 日期的窗口正常到期。美元折算值对应同一行展示的用量，"
-        "仅用于比较，不是账单或 Claude 剩余额度。每行下方单独展示各类模型用量。",
-        inline=True) + '</p>'
-    source += '<p>' + label(
-        "Reported processed tokens include cached context counted again on each request; "
-        "this is not generated or unique text.",
-        "已报告的处理 Token 包含每次请求重复计数的缓存上下文，不等于生成或独有的文本。",
-        inline=True) + '</p>' + _public_usage_rate_strip()
-    source += ('<div class="usage-ranking-sheet" role="region" '
-               'aria-labelledby="usage-ranking-title" tabindex="0"><table><thead><tr>'
-               + ''.join('<th scope="col">' + label(en, zh, inline=True) + '</th>' for en, zh in (
-                   ("Rank", "排名"), ("User", "用户"), ("Tokens", "Token 用量"),
-                   ("Opus 5.5 equivalent · USD", "Opus 5.5 折算 · 美元")))
-               + '</tr></thead><tbody>' + (''.join(rows) if rows else empty)
-               + '</tbody></table></div><p class="usage-units">' + label(
-                   "K = thousand · M = million · B = billion. Exact counts on hover.",
-                   "K＝千 · M＝百万 · B＝十亿。悬停可查看精确数量。", inline=True) + '</p>')
-    omitted = _public_usage_count(report.get("omitted_entries"))
-    if rows and omitted:
-        source += '<p>' + label(
-            f"Showing the first 50 entries; {omitted:,} further entries omitted.",
-            f"展示前 50 项；另有 {omitted:,} 项未列出。", inline=True) + '</p>'
-    return source + _public_usage_method(report) + '</section>'
+        rows.append((rank_text, masked, amount, value + badge))
+    return rows, _public_usage_count(report.get("omitted_entries")) or 0
+
+
+def _owner_details(report):
+    entry = report["entry"]
+    reference = _public_usage_reference(entry)
+    total = (entry.get("tokens") or {}).get("total_tokens")
+    amount = _public_usage_token(total)
+    value = (_public_usage_value(reference) + _public_usage_badge(reference)
+             if reference else label("Reference unavailable", "暂无参考折算", inline=True))
+    trend = _public_usage_trend(entry, reference, report.get("window_start_day"))
+    if reference and not trend:
+        trend = '<p>' + label(NO_DAILY_EN, NO_DAILY_ZH, inline=True) + '</p>'
+    detail = trend + _public_usage_models(entry.get("models"), entry, reference)
+    return amount, value, _public_usage_model_summary(entry), detail
+
+
+PRIVACY_EN = (
+    "The public ranking shows masked names and seven-day totals. Only you can see "
+    "your daily trends and model breakdown here."
+)
+PRIVACY_ZH = (
+    "公开排行仅展示遮盖后的名称和七日汇总。只有你能在这里查看自己的每日趋势和模型明细。"
+)
+
+OWNER_DETAIL_CSS = """
+.usage-rate-strip{margin:18px 0 20px;padding:18px 20px;border:1px solid var(--rule);
+border-radius:14px;background:var(--surface-subtle)}
+.usage-rate-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;
+gap:4px 16px;margin-bottom:12px}
+.usage-rate-title{font-size:13px;font-weight:660;color:var(--ink);letter-spacing:-.005em}
+.usage-rate-basis{font-size:12px;color:var(--muted)}
+.usage-rate-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.usage-rate-card{padding:12px 14px;border:1px solid var(--rule-soft);border-radius:var(--radius-md);
+background:var(--panel);min-width:0}
+.usage-rate-card.is-dominant{border-color:var(--acc-line);background:var(--inset)}
+.usage-rate-label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:620;
+color:var(--muted)}
+.usage-rate-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.usage-dot-input{background:var(--slot-assigned)}
+.usage-dot-output{background:var(--ink)}
+.usage-dot-write{background:var(--acc-brand)}
+.usage-dot-read{background:var(--muted)}
+.usage-rate-price{margin-top:6px;font-family:var(--serif);font-size:21px;font-weight:500;
+line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums}
+.usage-rate-price span{font-family:var(--sans);font-size:11.5px;font-weight:500;color:var(--muted);
+margin-left:3px}
+.usage-rate-note{display:block;margin-top:4px;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.usage-rate-why{margin:12px 0 0;font-size:12.5px;line-height:1.6;color:var(--muted)}
+.usage-ranking table{width:100%;min-width:460px;border-collapse:collapse;font-size:14px}
+.usage-ranking th,.usage-ranking td{padding:16px 20px;text-align:left;vertical-align:top;
+border-bottom:1px solid var(--rule-soft);font-variant-numeric:tabular-nums}
+.usage-ranking thead th{background:var(--surface-subtle);font-size:12px;color:var(--muted);
+letter-spacing:.02em;white-space:nowrap;border-bottom:1px solid var(--rule)}
+.usage-ranking tbody th{background:none;text-transform:none}
+.usage-ranking small{display:block;margin-top:4px;font-size:12px;line-height:1.5;
+color:var(--muted)}
+.usage-ranking details{text-transform:none;font-weight:400}
+.usage-ranking summary{cursor:pointer;color:var(--acc);font-size:12.5px;font-weight:620;
+line-height:1.65;padding-block:5px}
+.usage-ranking .usage-model-coverage{display:block;max-width:none;white-space:normal;
+font-weight:400;color:var(--muted);font-size:12.5px;line-height:1.6;margin:8px 0 6px}
+.usage-ranking .usage-models{display:grid;gap:10px;margin:10px 0 0}
+.usage-family-summary{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.usage-family{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px;
+padding:5px 11px;border:1px solid var(--rule-soft);border-radius:var(--radius-pill);font-size:12px;
+background:var(--surface-subtle)}
+.usage-family-fable{border-color:var(--acc-line);background:var(--acc-soft);color:var(--ink)}
+.usage-family-other{color:var(--muted)}
+.usage-charge-sheet{margin:0 0 12px;padding:14px 16px;border:1px solid var(--rule-soft);
+border-radius:12px;background:var(--surface-subtle)}
+.usage-charge-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;
+gap:6px 14px;margin-bottom:10px}
+.usage-charge-title{font-size:12px;font-weight:650;color:var(--ink)}
+.usage-blended{display:inline-flex;align-items:center;padding:2px 9px;
+border-radius:var(--radius-pill);background:var(--panel);border:1px solid var(--rule);
+font-size:11.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.usage-mix-bar{display:flex;height:7px;border-radius:99px;overflow:hidden;background:var(--rule-soft);
+gap:1px;margin:0 0 12px}
+.usage-mix-seg{height:100%;min-width:2px}
+.usage-mix-input{background:var(--slot-assigned)}
+.usage-mix-output{background:var(--ink)}
+.usage-mix-write{background:var(--acc-brand)}
+.usage-mix-read{background:var(--muted);opacity:.45}
+.usage-charge-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.usage-charge-cell{padding:10px 12px;border:1px solid var(--rule-soft);
+border-radius:var(--radius-sm);background:var(--panel);min-width:0}
+.usage-charge-top{display:flex;justify-content:space-between;align-items:baseline;gap:6px;
+font-size:11.5px;color:var(--muted)}
+.usage-charge-cat{display:inline-flex;align-items:center;gap:5px;font-weight:600;color:var(--ink)}
+.usage-charge-rate{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap}
+.usage-charge-usd{margin-top:5px;font-size:15.5px;font-weight:700;color:var(--ink);
+font-variant-numeric:tabular-nums}
+.usage-charge-meta{margin-top:3px;font-size:11.5px;color:var(--muted);
+font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:3px 6px;align-items:baseline}
+.usage-ranking .usage-family-heading{margin:16px 0 8px;font-size:13.5px;font-weight:680;
+color:var(--ink)}
+.usage-ranking .usage-model-explanation{font-size:12.5px;line-height:1.6;color:var(--muted)}
+.usage-model{padding:16px 18px;border:1px solid var(--rule-soft);border-radius:var(--radius-md);
+background:var(--inset);white-space:normal;min-width:0}
+.usage-model-head{display:flex;flex-wrap:wrap;justify-content:space-between;
+align-items:baseline;gap:6px 16px}
+.usage-model-name{font-size:13.5px;font-weight:660;overflow-wrap:anywhere;color:var(--ink)}
+.usage-model-value{font-size:15px;font-weight:700;white-space:nowrap;color:var(--ink)}
+.usage-model-rates{display:block;margin-top:4px;font-size:11.5px;color:var(--muted);
+font-family:var(--mono)}
+.usage-token-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.usage-token-grid>div{padding:8px 10px;border-radius:var(--radius-sm);background:var(--panel);
+border:1px solid var(--rule-soft);min-width:0}
+.usage-token-grid dt{font-size:11.5px;color:var(--muted);text-transform:none;letter-spacing:0}
+.usage-token-grid dd{margin:3px 0 0;font-size:14px;color:var(--ink);font-weight:660;
+display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.usage-token-usd{font-size:12px;font-weight:580;color:var(--acc);font-variant-numeric:tabular-nums}
+.usage-ranking .usage-method{border-top:1px solid var(--rule-soft);padding-top:14px;margin-top:16px}
+.usage-rate-table-wrap{max-width:100%;overflow-x:auto;margin:14px 0;border:1px solid var(--rule);
+border-radius:var(--radius-md);background:var(--panel)}
+.usage-ranking table.usage-rate-table{min-width:520px;font-size:12.5px}
+.usage-ranking table.usage-rate-table th,.usage-ranking table.usage-rate-table td{
+padding:9px 12px;white-space:nowrap;border-bottom:1px solid var(--rule-soft)}
+.usage-ranking table.usage-rate-table tbody tr:last-child td{border-bottom:0}
+.usage-ranking table.usage-rate-table td:first-child{font-weight:620;color:var(--ink)}
+.usage-ranking table.usage-rate-table td:not(:first-child){font-variant-numeric:tabular-nums;
+color:var(--muted)}
+@media(max-width:860px){.usage-rate-grid,.usage-charge-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.site .usage-ranking{padding:22px 16px;margin-top:44px}
+.usage-rate-strip{padding:14px}
+.usage-ranking h2{font-size:24px}.usage-model{padding:14px}
+.usage-token-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.usage-charge-sheet{padding:12px}
+.usage-charge-grid{gap:8px}
+.usage-charge-cell{padding:9px 10px}
+.usage-charge-top{gap:4px;font-size:11px}
+.usage-charge-cat{white-space:nowrap}
+.usage-charge-rate{font-size:10.5px}
+}
+"""
+
+EXTRA_CSS = """
+.usage-ranking .usage-table {
+  min-width: 0;
+  width: 100%;
+}
+.owner-usage dl > div,
+.owner-usage dt,
+.owner-usage dd,
+.owner-usage .usage-charge-grid > * {
+  min-width: 0;
+}
+.owner-usage dd {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+@media (max-width: 860px) {
+  .owner-usage .usage-charge-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .owner-usage .usage-charge-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .usage-ranking .usage-table,
+  .usage-ranking .usage-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .usage-ranking .usage-table thead {
+    display: none;
+  }
+  .usage-ranking .usage-ranking-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 6px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  .usage-ranking .usage-ranking-row > * {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .usage-ranking .usage-ranking-row .rank {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .usage-ranking .usage-ranking-row .user {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .usage-ranking .usage-ranking-row td.num {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .usage-ranking .usage-ranking-row td.num::before {
+    margin-right: auto;
+    opacity: 0.72;
+  }
+  .usage-ranking .usage-ranking-row td.num:not(.usage-estimate)::before {
+    content: "Tokens";
+  }
+  .usage-ranking .usage-ranking-row td.num.usage-estimate::before {
+    content: "Ref. USD";
+  }
+  html[lang^="zh"] .usage-ranking .usage-ranking-row td.num:not(.usage-estimate)::before {
+    content: "Token";
+  }
+  html[lang^="zh"] .usage-ranking .usage-ranking-row td.num.usage-estimate::before {
+    content: "参考美元";
+  }
+}
+"""
+
+NO_DAILY_EN = (
+    "Only a weekly total was reported. Daily readings aren’t available yet."
+)
+NO_DAILY_ZH = "目前只有周总量，暂时没有每日明细。"
+
+ACCOUNT_INTRO_EN = (
+    "See your measured usage, weekly allowance, Fable, and other Claude Code "
+    "/usage limits and reset times."
+)
+ACCOUNT_INTRO_ZH = (
+    "查看你的实测用量、每周额度、Fable 及其他 Claude Code /usage 限额与重置时间。"
+)
+
+PRIVACY_PUBLIC_EN = (
+    "The public leaderboard shows only rank, masked name, seven-day token totals, "
+    "and a common Opus 5.5 API-equivalent USD value."
+)
+PRIVACY_PUBLIC_ZH = (
+    "公开榜单仅展示排名、遮盖后的名称、七日 Token 总量，以及统一按 Opus 5.5 API 参考价格折算的"
+    "美元价值。"
+)
+
+PRIVACY_OWNER_EN = (
+    "Daily trends, model breakdowns, and cost breakdowns stay private to the "
+    "account owner in Usage & limits."
+)
+PRIVACY_OWNER_ZH = (
+    "每日趋势、模型明细和费用拆分仅账号本人可见，位于“用量与额度”页面中。"
+)
+
+USAGE_CSS = """
+.usage-ranking .usage-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+}
+.usage-ranking .usage-head h2 { margin: 0; }
+.usage-ranking .usage-sub {
+  margin: 0.3rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.usage-ranking .usage-link {
+  color: var(--acc);
+  font-size: 0.875rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.usage-ranking .usage-link:hover { text-decoration: underline; }
+.usage-ranking .usage-table-wrap {
+  overflow-x: auto;
+  margin-top: 0.9rem;
+  border-top: 1px solid var(--rule);
+}
+.usage-ranking .usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.usage-ranking .usage-table th,
+.usage-ranking .usage-table td {
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid var(--rule-soft);
+  text-align: left;
+  color: var(--ink);
+}
+.usage-ranking .usage-table th {
+  background: var(--surface-subtle);
+  border-bottom-color: var(--rule);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.usage-ranking .usage-table .rank { width: 3rem; color: var(--muted); }
+.usage-ranking .usage-table .user { font-weight: 500; }
+.usage-ranking .usage-table .num { text-align: right; white-space: nowrap; }
+.usage-ranking .usage-empty,
+.usage-ranking .usage-note {
+  margin: 0.85rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.owner-usage .usage-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0.95rem 0 0;
+  padding: 0.85rem 1rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--rule-soft);
+  border-radius: 6px;
+}
+.owner-usage .usage-summary dt {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-bottom: 0.2rem;
+}
+.owner-usage .usage-summary dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.98rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.owner-usage .usage-details { margin-top: 1rem; }
+.owner-usage .usage-disclosures {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.owner-usage .usage-disclosures details {
+  background: var(--panel);
+  border: 1px solid var(--rule-soft);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+.owner-usage .usage-disclosures summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+.owner-usage .usage-rate-body { margin-top: 0.65rem; }
+@media (max-width: 600px) {
+  .usage-ranking .usage-table { font-size: 0.82rem; }
+  .usage-ranking .usage-table th,
+  .usage-ranking .usage-table td { padding: 0.45rem 0.4rem; }
+  .usage-ranking .usage-table .rank { width: 2.2rem; }
+  .owner-usage .usage-summary { padding: 0.7rem 0.8rem; gap: 0.6rem; }
+}
+"""
+
+
+def public_usage_panel(ranking: Any) -> str:
+    shown, omitted_count = _ranking_rows(ranking)
+
+    heading = label("Measured usage ranking", "观测用量排行", inline=True)
+    subtitle = label(
+        "Last 7 UTC days · Opus 5.5 reference USD, not a bill",
+        "近 7 个 UTC 日 · 按 Opus 5.5 参考美元折算，非账单",
+        inline=True,
+    )
+    mine_link = (
+        '<a class="usage-link" href="/account/usage#measured-usage">'
+        f'{label("Your private details →", "查看个人明细 →", inline=True)}</a>'
+    )
+
+    if not shown:
+        empty = label(
+            "No measured usage recorded in the last 7 UTC days.",
+            "近 7 个 UTC 日暂无观测用量记录。",
+            inline=True,
+        )
+        body = f'<p class="usage-empty">{empty}</p>'
+    else:
+        th_rank = label("#", "排名", inline=True)
+        th_user = label("User", "用户", inline=True)
+        th_tok = label("Tokens", "总 Token", inline=True)
+        th_usd = label("Ref. USD", "参考美元", inline=True)
+        tr_html = "".join(
+            f'<tr class="usage-ranking-row"><td class="rank">{rk}</td>'
+            f'<th class="user" scope="row">{usr}</th>'
+            f'<td class="num">{tok}</td><td class="num usage-estimate">{usd}</td></tr>'
+            for rk, usr, tok, usd in shown
+        )
+        body = (
+            '<div class="usage-table-wrap">'
+            '<table class="usage-table">'
+            "<thead><tr>"
+            f'<th scope="col" class="rank">{th_rank}</th>'
+            f'<th scope="col" class="user">{th_user}</th>'
+            f'<th scope="col" class="num">{th_tok}</th>'
+            f'<th scope="col" class="num">{th_usd}</th>'
+            "</tr></thead>"
+            f"<tbody>{tr_html}</tbody>"
+            "</table></div>"
+        )
+
+    note = ""
+    if omitted_count > 0:
+        omitted_lbl = label(
+            f"+{omitted_count} more accounts omitted.",
+            f"另有 {omitted_count} 个账号未显示。",
+            inline=True,
+        )
+        note = f'<p class="usage-note">{omitted_lbl}</p>'
+
+    return (
+        '<section id="usage-ranking" class="card usage-ranking" '
+        'aria-labelledby="usage-ranking-title">'
+        '<div class="usage-head">'
+        f'<h2 id="usage-ranking-title">{heading}</h2>'
+        f"{mine_link}"
+        "</div>"
+        f'<p class="usage-sub">{subtitle}</p>'
+        f"{body}{note}"
+        "</section>"
+    )
+
+
+def _owner_usage_panel(report: Mapping[str, Any]) -> str:
+    heading = label("Your measured usage", "您的观测用量", inline=True)
+    caveat = label(
+        "Opus 5.5 reference USD, not a bill",
+        "按 Opus 5.5 参考美元折算，非账单",
+        inline=True,
+    )
+    start_day = report.get("window_start_day")
+    if isinstance(start_day, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", start_day):
+        since = escape(start_day)
+        scope = (
+            f'{label("7 UTC days starting", "7 个 UTC 日 · 自", inline=True)} '
+            f"{since} · {caveat}"
+        )
+    else:
+        scope = f'{label("Last 7 UTC days", "近 7 个 UTC 日", inline=True)} · {caveat}'
+
+    if not report.get("entry"):
+        empty = label(
+            "No measured usage recorded for your account in the last 7 UTC days.",
+            "您的账号近 7 个 UTC 日暂无观测用量记录。",
+            inline=True,
+        )
+        body = f'<p class="usage-empty">{empty}</p>'
+    else:
+        tokens_html, usd_html, models_html, detail_html = _owner_details(report)
+        dt_tok = label("7-day tokens", "7 日总 Token", inline=True)
+        dt_usd = label("Reference USD", "参考美元", inline=True)
+        dt_mod = label("Model coverage", "模型覆盖", inline=True)
+        body = (
+            '<dl class="usage-summary">'
+            f"<div><dt>{dt_tok}</dt><dd>{tokens_html}</dd></div>"
+            f"<div><dt>{dt_usd}</dt><dd>{usd_html}</dd></div>"
+            f"<div><dt>{dt_mod}</dt><dd>{models_html}</dd></div>"
+            "</dl>"
+            f'<div class="usage-details">{detail_html}</div>'
+        )
+
+    privacy_note = f'<p class="usage-note">{label(PRIVACY_EN, PRIVACY_ZH, inline=True)}</p>'
+    rate_title = label("Reference rate guide", "参考费率说明", inline=True)
+    rate_disclosure = (
+        "<details>"
+        f"<summary>{rate_title}</summary>"
+        f'<div class="usage-rate-body">{_public_usage_rate_strip()}</div>'
+        "</details>"
+    )
+    disclosures = (
+        '<div class="usage-disclosures">'
+        f"{_public_usage_method(report)}"
+        f"{rate_disclosure}"
+        "</div>"
+    )
+
+    return (
+        '<section id="measured-usage" class="card usage-ranking owner-usage" '
+        'aria-labelledby="measured-usage-title">'
+        f'<h2 id="measured-usage-title">{heading}</h2>'
+        f'<p class="usage-sub">{scope}</p>'
+        f"{body}{privacy_note}{disclosures}"
+        "</section>"
+    )
+
 
 FORM_ZH = {
     "Claim a slot": "领取槽位", "Sign in again": "重新登录", "Sign in to Claude": "登录 Claude",
@@ -2346,11 +2584,12 @@ def usage_page(store: Store, cfg: Config, account: Optional[Mapping[str, Any]],
                 session_id: str, now: float, note: str = '') -> str:
     """The signed-in holder's /usage-style account and model quota page."""
     if account is None:
-        return _signed_out(cfg)
+        return _signed_out(cfg).replace("next=/account", "next=/account/usage")
     held = [slot for slot in store.list_slots(held_by=account['id'])
             if not slot.get('private_owner') or slot.get('home_mac')
             or account.get('role') == 'admin']
     latest = store.latest_heartbeats()
+    measured = usage.owner_summary(store, cfg, now, account["id"], latest=latest)
     csrf = csrf_for(session_id, cfg.cookie_secret)
     cards = []
     for slot in held:
@@ -2388,10 +2627,7 @@ def usage_page(store: Store, cfg: Config, account: Optional[Mapping[str, Any]],
     body = ('<section class="account-dashboard"><div class="quota-page-head"><div><h1>'
             + label('Usage & limits', '用量与额度', inline=True) + '</h1>'
             + '<p class="quota-page-intro">' + label(
-                'Your Claude Code /usage limits, in one place. See the weekly allowance, '
-                'Fable and other model limits, and when each resets.',
-                '在同一页面查看 Claude Code /usage 的额度：每周总额度、Fable 等模型的'
-                '专属额度，以及各自的重置时间。', inline=True) + '</p></div>'
+                ACCOUNT_INTRO_EN, ACCOUNT_INTRO_ZH, inline=True) + '</p></div>'
             + '<a class="btn" href="https://claude.ai/settings/usage">'
             + label('Open Claude usage', '打开 Claude 用量页', inline=True) + '</a></div>'
             + _account_nav('/account/usage', monthly=_monthly_management(store, cfg, account),
@@ -2400,9 +2636,11 @@ def usage_page(store: Store, cfg: Config, account: Optional[Mapping[str, Any]],
                            home_macs=_home_macs_nav(cfg, account))
             + banner + '<p><a href="/account/usage" data-fleet-status="account">'
             + label('Refresh page readings', '刷新页面读数', inline=True)
-            + '</a></p><div class="quota-overview">' + (''.join(cards) or empty)
+            + '</a></p>' + _owner_usage_panel(measured)
+            + '<div class="quota-overview">' + (''.join(cards) or empty)
             + '</div></section>')
     return _shell('Usage & limits', body,
+                  extra_css=OWNER_DETAIL_CSS + usage_trend.CSS + USAGE_CSS + EXTRA_CSS,
                   viewer=viewer_for(account, session_id, cfg, store), width='wide')
 
 
@@ -3079,11 +3317,8 @@ def privacy_page(cfg: Config, viewer: Optional[Viewer] = None) -> str:
         [
             (
                 'The <a href="/#usage-ranking">homepage ranking</a> is visible to everyone. '
-                "It publishes each contributing user's measured token totals, a compact "
-                "model breakdown and a common Opus 5.5 API-equivalent USD value over "
-                "seven UTC calendar days. Daily charts show each user's recorded tokens and "
-                "reference USD by UTC date when available. "
-                "Names prefer a public masked fragment of the email "
+                + PRIVACY_PUBLIC_EN + " " + PRIVACY_OWNER_EN + " "
+                + "Names prefer a public masked fragment of the email "
                 "local part, for example cd•••pt. Email domains and complete local parts are "
                 "not included. Unsupported or short addresses fall back to a partly masked "
                 "nickname or member code. The code is a purpose-specific pseudonym; "
@@ -3091,11 +3326,9 @@ def privacy_page(cfg: Config, viewer: Optional[Viewer] = None) -> str:
                 "account IDs are never published as names. "
                 "Masking is not anonymity: email fragments, a nickname or activity pattern "
                 "may still identify someone. The ranking can include one contributing user.",
-                '<a href="/#usage-ranking">首页用量排行</a>对所有人公开，展示每位参与用户在七个 '
-                "UTC "
-                "日期内观测到的 Token 总量、简要模型明细，以及统一按 Opus 5.5 API 参考价格折算的"
-                "美元价值。图表按 UTC 日期展示该用户每天已记录的 Token 用量和美元折算值。"
-                "名称优先公开邮箱用户名的局部遮盖片段，例如 cd•••pt；不展示域名或完整用户名。"
+                '<a href="/#usage-ranking">首页用量排行</a>对所有人公开。'
+                + PRIVACY_PUBLIC_ZH + PRIVACY_OWNER_ZH
+                + "名称优先公开邮箱用户名的局部遮盖片段，例如 cd•••pt；不展示域名或完整用户名。"
                 "短邮箱或不适合安全遮盖的地址，使用遮盖昵称或用户编号。"
                 "编号是仅用于此排行的化名，网站签名密钥轮换后会变化。"
                 "公开名称绝不展示完整邮箱或账号 ID。遮盖不等于匿名：邮箱片段、昵称或活动模式"
@@ -3139,7 +3372,7 @@ def privacy_page(cfg: Config, viewer: Optional[Viewer] = None) -> str:
                 "quota balance, unlimited usage or a promise of savings. The primary token "
                 "total and reference value cover the same measured categories. Missing "
                 "replies or cache fields make the subtotal partial, never fabricated zero. "
-                "Reported-model estimates appear separately in expanded details and cover "
+                "Your private model estimates cover "
                 "only their matching priced tokens. Output and reply counts remain in the "
                 "detailed breakdowns. "
                 "Processed totals include cached context counted again per request; "
