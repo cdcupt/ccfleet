@@ -14,6 +14,7 @@ from tests import test_local_relay
 from tests.test_local_relay import Upstream, response, run
 from tests.test_performance import NOW, report
 from tests.test_public_usage import fleet_of, measure, reading
+from tests.test_public_usage_ranking import owner_view
 
 MODEL = "claude-opus-5-5"
 FIELDS = usage.TOKEN_FIELDS
@@ -160,9 +161,8 @@ def test_invalid_token_display_is_unknown_without_html_or_numeric_coercion(count
 def test_rendered_partial_estimate_names_the_matching_priced_tokens_and_separate_unpriced_scope():
     result = measure(fleet_of([exact_subset()]))
     before = copy.deepcopy(result)
-    raw = usersite.public_usage_panel(result)
-    english = Parsed(project_html(raw, "en", "/")).text()
-    chinese = Parsed(project_html(raw, "zh", "/")).text()
+    english = Parsed(owner_view(result, "en")).text()
+    chinese = Parsed(owner_view(result, "zh")).text()
     assert "$1.02" in english and "1.2M" in english
     assert "priced tokens" in english and "Without matched model price" in english
     assert "2.15B" in english and "for all" not in english
@@ -175,7 +175,7 @@ def test_money_is_unknown_when_matching_token_scope_is_missing_or_invalid():
     for value in (None, {}, {"total_tokens": True}, {"total_tokens": "1200803"}):
         changed = copy.deepcopy(result)
         changed["entries"][0]["reference_tokens"] = value
-        parsed = Parsed(project_html(usersite.public_usage_panel(changed), "en", "/"))
+        parsed = Parsed(project_html(usersite.public_usage_panel(usage.ranking_projection(changed)), "en", "/"))
         # Model details may independently retain a valid scoped estimate.
         assert "$" not in parsed.estimate_text()
 
@@ -187,7 +187,7 @@ def test_untrusted_public_fields_cannot_inject_html_or_become_full_identity_labe
     row.update(masked_handle=injected, email=injected, nickname=injected)
     row["models"][0].update(model=injected, label=injected)
     result["pricing"].update(url="javascript:alert(1)", date=injected)
-    raw = usersite.public_usage_panel(result)
+    raw = usersite.public_usage_panel(usage.ranking_projection(result))
     assert injected not in raw and "private-email@example.test" not in raw
     assert "javascript:" not in raw and "<script" not in raw
 

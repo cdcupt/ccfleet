@@ -50,7 +50,7 @@ class PublicFleet(Fleet):
 
 
 def public(fleet, now=NOW):
-    return usage.public_summary(fleet, Config(heartbeat_max_age_s=300), now)
+    return usage._summary(fleet, Config(heartbeat_max_age_s=300), now)
 
 
 def test_uncached_input_cache_read_and_cache_write_are_distinct_once_and_correctly_priced():

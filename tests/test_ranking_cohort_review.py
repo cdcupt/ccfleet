@@ -6,9 +6,10 @@ from html.parser import HTMLParser
 import pytest
 
 from ccfleet_agent import relay_metrics
-from ccfleetd import usersite
+from ccfleetd import usage, usersite
 from ccfleetd.bilingual import project_html
 from tests.test_public_usage import fleet_of, measure, reading
+from tests.test_public_usage_ranking import owner_view
 
 MODEL = "claude-opus-5-5"
 MATCHED = {"input_tokens": 1243, "output_tokens": 24874,
@@ -75,7 +76,10 @@ def snapshot():
 
 
 def show(data, language="en"):
-    return Table(project_html(usersite.public_usage_panel(data), language, "/"))
+    table = Table(project_html(usersite.public_usage_panel(usage.ranking_projection(data)), language, "/"))
+    assert not table.detail_words
+    table.detail_words = Table(owner_view(data, language)).words
+    return table
 
 
 def test_latest_matched_fields_sum_and_estimate_are_exact_without_repricing_legacy_data():
@@ -111,8 +115,8 @@ def test_main_row_contains_full_matching_reference_scope_and_details_keep_actual
 def test_headers_and_scope_copy_distinguish_the_reference_and_actual_model_details():
     english = show(snapshot())
     chinese = show(snapshot(), "zh")
-    assert "Recorded tokens" in english.shown(english.words)
-    assert "已计价 Token" in chinese.shown(chinese.words)
+    assert "Tokens" in english.shown(english.words)
+    assert "已计价 Token" in chinese.details()
     assert "Tokens used to calculate this ranking" in english.details()
     assert "comparison score in dollars" in english.details()
     assert "Reported-model API estimate" in english.details()
@@ -124,8 +128,8 @@ def test_legacy_unknown_or_unpriced_tier_uses_reference_without_inventing_actual
     data = measure(fleet_of([reading(model=model, native=False)]))
     shown = show(data)
     assert "<$0.01" in shown.main()
-    assert "330" in shown.main() and "Recorded tokens" in shown.main()
-    assert "Not ranked yet" not in shown.main() and "Opus 5.5 reference" in shown.main()
+    assert "330" in shown.main() and "Recorded tokens" not in shown.main()
+    assert "Not ranked yet" not in shown.main() and "Opus 5.5 reference" in shown.shown(shown.words)
     assert "—" not in shown.main() and "330" in shown.details()
     assert data["priced_tokens"] is None and data["estimated_usd"] is None
 
@@ -150,9 +154,9 @@ def test_missing_actual_model_scope_cannot_change_common_reference_or_its_matchi
     data["entries"][0][field] = value
     main = show(data).main()
     assert "$2.50" not in main and "4.59M" not in main and "24.87K" not in main
-    assert "2.15B" in main and "Recorded tokens" in main and "$596.27" in main
+    assert "2.15B" in main and "Recorded tokens" not in main and "$596.27" in main
     assert "8.02M" not in main and "priced tokens" not in main
-    assert "Opus 5.5 reference" in main and "Not ranked yet" not in main and "—" not in main
+    assert "Opus 5.5 reference" not in main and "Not ranked yet" not in main and "—" not in main
 
 
 def test_partial_model_cache_coverage_is_not_filled_from_broader_known_cache_totals():

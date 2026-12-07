@@ -68,7 +68,7 @@ def publish(store, slot_id, report, *, now=NOW, fp=FP, max_age=300):
 
 
 def public(store, now=NOW):
-    return usage.public_summary(store, Config(heartbeat_max_age_s=300, cookie_secret="s" * 32), now)
+    return usage._summary(store, Config(heartbeat_max_age_s=300, cookie_secret="s" * 32), now)
 
 
 def imported(store, slot_id, report, *, now=NOW, **extra):
@@ -337,6 +337,10 @@ def test_ledger_and_consent_survive_reopening_database(tmp_path):
         store.close()
 
 
+def own(store, holder="a1", now=NOW):
+    return usage.owner_summary(store, Config(heartbeat_max_age_s=300), now, holder)["entry"]
+
+
 def test_daily_series_combines_slots_once_and_expires_at_utc_midnight(fleet):
     add_held_slot(fleet, 2, "a1", now=NOW - 10 * DAY)
     add_held_slot(fleet, 3, "a2", now=NOW - 10 * DAY)
@@ -346,7 +350,7 @@ def test_daily_series_combines_slots_once_and_expires_at_utc_midnight(fleet):
     publish(fleet, "s2", reading({TODAY: 4}), fp="b" * 16)
     publish(fleet, "s3", reading({TODAY - 1: 1}), fp="c" * 16)
     fleet.set_enabled("m1", False)
-    entry, other = public(fleet)["entries"]
+    entry, other = own(fleet), own(fleet, "a2")
     series = entry["daily"]
     assert [p and p["total_tokens"] for p in series] == [57, None, None, None, 38, None, 95]
     assert series[-1] == {"total_tokens": 95, "reference_estimated_usd": pytest.approx(
@@ -355,7 +359,7 @@ def test_daily_series_combines_slots_once_and_expires_at_utc_midnight(fleet):
     assert sum(p["reference_estimated_usd"] for p in series if p) == pytest.approx(
         entry["reference_estimated_usd"])
     assert other["daily"][-2]["total_tokens"] == 19 and other["daily"][-1] is None
-    assert public(fleet, (TODAY + 1) * DAY)["entries"][0]["daily"] == series[1:] + [None]
+    assert own(fleet, now=(TODAY + 1) * DAY)["daily"] == series[1:] + [None]
 
 
 def test_daily_zero_requires_a_real_sample_and_weekly_reports_stay_weekly(fleet):
@@ -371,6 +375,45 @@ def test_daily_zero_requires_a_real_sample_and_weekly_reports_stay_weekly(fleet)
     legacy = reading({TODAY - 1: 9})
     legacy.pop("usage_days")
     publish(fleet, "s2", legacy)
-    entry = public(fleet)["entries"][0]
+    entry = own(fleet)
     assert entry["tokens"]["total_tokens"] == 9 * 19
     assert entry["daily"] == [None] * 6 + [{"total_tokens": 0, "reference_estimated_usd": 0}]
+
+
+def test_private_summary_does_not_depend_on_public_rank_or_mask(fleet, monkeypatch):
+    publish(fleet, "s1", reading({TODAY - 2: 1, TODAY: 3}))
+    add_held_slot(fleet, 2, "a2", now=NOW - 10 * DAY)
+    publish(fleet, "s2", reading({TODAY - 1: 100}), fp="b" * 16)
+    monkeypatch.setattr(usage, "MAX_ENTRIES", 1)
+    ranking = usage.public_summary(fleet, Config(heartbeat_max_age_s=300), NOW)
+    assert ranking["omitted_entries"] == 1
+    assert set(ranking) == {"state", "entries", "omitted_entries"}
+    [row] = ranking["entries"]
+    assert set(row) == {"rank", "masked_email", "masked_handle", "member_code", "tokens",
+                        "reference_cost_state", "reference_estimated_usd"}
+    assert row["tokens"] == {"total_tokens": 1900}
+    assert {r["account_id"] for r in fleet.public_usage_ledger(NOW, account_id="a1")["sources"]} == {"a1"}
+    monkeypatch.setattr(fleet, "list_accounts", lambda: pytest.fail("private report read all identities"))
+    assert own(fleet)["tokens"]["total_tokens"] == 76
+    assert own(fleet)["daily"][-2] is None
+    assert own(fleet, "a2")["daily"][-2]["total_tokens"] == 1900
+    for invalid in ["", None, "not-a-holder", "a1' OR 1=1 --"]:
+        assert own(fleet, invalid) is None
+
+
+def test_owner_only_chart_follows_the_ledger_across_a_slot_change(fleet):
+    publish(fleet, "s1", reading({TODAY - 3: 9}))
+    fleet.set_enabled("m1", False)
+    assert own(fleet)["daily"][-4]["total_tokens"] == 171
+    assert own(fleet, "a2") is None
+    assert own(fleet, now=NOW + 7 * DAY) is None
+
+
+def test_private_usage_keeps_existing_private_machine_consent(fleet):
+    mac(fleet)
+    fleet.set_private_owner_public_usage("mac-admin", "a1", True, now=NOW)
+    publish(fleet, "mac-admin", reading({TODAY: 7}))
+    assert own(fleet)["daily"][-1]["total_tokens"] == 133
+    assert own(fleet, "a2") is None
+    fleet.set_private_owner_public_usage("mac-admin", "a1", False, now=NOW + 1)
+    assert own(fleet, now=NOW + 1) is None

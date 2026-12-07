@@ -2037,9 +2037,12 @@ def _quota_accounts(rows: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
 
 
 def render_usage_dashboard(rows: list[Mapping[str, Any]], now: float, cfg: Config,
-                           csrf: str = '', who: Any = None, corner: str = '') -> str:
+                           csrf: str = '', who: Any = None, corner: str = '', *,
+                           measured: str = '', measured_css: str = '') -> str:
     """A dedicated private /usage-style page using the console's scoped rows."""
     is_admin = who is None or getattr(who, 'is_admin', True)
+    if not getattr(who, 'is_admin', False):
+        measured = measured_css = ''
     cards = []
     for row in _quota_accounts(rows):
         shown, _ = _called(row)
@@ -2063,11 +2066,12 @@ def render_usage_dashboard(rows: list[Mapping[str, Any]], now: float, cfg: Confi
                + '<a class="btn" href="/admin" data-copy-zh="返回管理页">Back to admin</a>'
                + '</div><p><a href="/admin/usage" data-fleet-status="admin">'
                + bi_label('Refresh page readings', '刷新页面读数', inline=True)
-               + '</a></p><div class="quota-overview">' + (''.join(cards) or empty) + '</div>')
+               + '</a></p>' + measured
+               + '<div class="quota-overview">' + (''.join(cards) or empty) + '</div>')
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             '<title>CC Fleet · Usage &amp; limits</title>'
-            f'<link rel="icon" href="{FAVICON}"><style>{CSS}{bilingual.CSS}</style>'
+            f'<link rel="icon" href="{FAVICON}"><style>{CSS}{bilingual.CSS}{measured_css}</style>'
             '</head><body class="console">'
             + _console_bar(corner, product_href(cfg, '/')) + '<main class="page">'
             + content + '</main>' + LOCAL_TIMES_TAG + PANEL_ACTION_TAG

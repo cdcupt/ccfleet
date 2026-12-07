@@ -50,16 +50,31 @@ def ranking():
 
 
 def shown(report, language="en"):
+    if isinstance(report, dict) and report.get("state") in ("ready", "partial"):
+        report = usage.ranking_projection(report)
     source = customer_docs.overview(Config(), ranking=report)
     return bilingual.project_html(source, language, "/")
 
 
-def test_known_estimate_mask_model_subtotals_and_coverage_are_visible_on_homepage():
+def owner_view(report, language="en"):
+    private = {"entry": report["entries"][0], "window_start_day": report.get("window_start_day"),
+               "reference_pricing": report.get("reference_pricing")}
+    return bilingual.project_html(usersite._owner_usage_panel(private), language, "/account/usage")
+
+
+def test_public_ranking_is_compact_and_only_the_private_view_shows_details():
     page = shown(ranking())
     text = Document(page).text
     assert "Measured usage ranking" in text
     assert "a***e" in text and "User" in text
-    assert "1.23K" in text and "$1.00" in text and "Partial" in text
+    assert "1.23K" in text and "$1.00" not in text and "Partial" in text
+    assert "Claude Fable 5.1" not in text and "Method, coverage" not in text
+    assert 'href="/account/usage#measured-usage"' in page
+    assert page.index('id="usage-ranking"') < page.index("Read next")
+    assert page.count('<script') == 2 and '<script src=' not in page
+    page = owner_view(ranking())
+    text = Document(page).text
+    assert "$1.00" in text
     assert 'title="1,234 tokens"' in page
     assert "for 1.23K priced tokens" in text
     assert "Claude Fable 5.1" in text and "Claude Mythos 5.1" in text
@@ -73,23 +88,20 @@ def test_known_estimate_mask_model_subtotals_and_coverage_are_visible_on_homepag
     assert "cache write $5 (5 minutes)" in text
     assert "not anonymity" in text
     assert f'href="{PRICING_URL}"' in page and f'href="{MODELS_URL}"' in page
-    assert page.index('id="usage-ranking"') < page.index("Read next")
-    assert page.count('<script') == 2 and '<script src=' not in page
-    assert '<div class="usage-ranking-sheet" role="region"' in page
     assert '<details class="usage-method">' in page
-    assert "cached context counted again on each request" in text
+    assert "a***e" not in text
 
 
 def test_unknown_api_value_is_not_zero_but_measured_zero_is_a_number():
     report = ranking()
     report["entries"] = [report["entries"][1]]
-    assert "$0.00" not in shown(report)
-    assert "1.23K" in Document(shown(report)).text
+    assert "$0.00" not in owner_view(report)
+    assert "1.23K" in Document(owner_view(report)).text
     report["entries"][0].update(cost_state="partial", estimated_usd=0,
                                 priced_tokens=dict.fromkeys(report["entries"][0]["tokens"], 0))
-    assert "$0.00" in shown(report)
+    assert "$0.00" in owner_view(report)
     report["entries"][0].update(estimated_usd=0.0001)
-    assert "&lt;$0.01" in shown(report)
+    assert "&lt;$0.01" in owner_view(report)
 
 
 def test_renderer_has_no_identity_or_raw_report_fallback_and_only_exact_pricing_links():
@@ -103,9 +115,9 @@ def test_renderer_has_no_identity_or_raw_report_fallback_and_only_exact_pricing_
                              models_url='https://platform.claude.com/PRIVATE_ACCOUNT')
     report["reference_pricing"] = report["pricing"]
     before = deepcopy(report)
-    page = shown(report)
+    page = owner_view(report)
     assert 'PRIVATE_' not in page and '1792000123' not in page
-    assert 'Claude Fable 5.1' in page and 'User' in Document(page).text
+    assert 'Claude Fable 5.1' in page and 'PRIVATE_' not in shown(report)
     assert '?email=' not in page and f'href="{PRICING_URL}"' not in page
     assert report == before
 
@@ -115,7 +127,7 @@ def test_bad_estimates_stay_unknown_without_hiding_known_tokens(value):
     report = ranking()
     report["entries"] = [report["entries"][1]]
     report["entries"][0].update(cost_state="complete", estimated_usd=value)
-    page = shown(report)
+    page = owner_view(report)
     assert "$0.00" not in page and "$1.00" not in page
     assert "1.23K" in Document(page).text
 
@@ -124,8 +136,8 @@ def test_bad_estimates_stay_unknown_without_hiding_known_tokens(value):
                                     {"state": [], "entries": [{"masked_handle": "PRIVATE"}]}])
 def test_no_data_or_bad_dto_is_nonfatal_and_does_not_invent_zero_usage(report):
     text = Document(shown(report)).text
-    assert "No publishable usage observations yet" in text
-    assert "unknown is not zero" in text and "PRIVATE" not in text
+    assert "No measured usage recorded" in text
+    assert "PRIVATE" not in text
     assert "$0.00" not in text
 
 
@@ -136,16 +148,18 @@ def test_renderer_bounds_rows_and_expanded_model_rows():
     report["omitted_entries"] = 50
     page = shown(report)
     assert page.count('scope="row"') == 50
-    assert page.count('<span class="usage-model-name">Claude ') == 50 * len(MODEL_KEYS)
-    assert "50 further entries omitted" in Document(page).text
+    assert 'class="usage-model-name"' not in page
+    assert owner_view(report).count('<span class="usage-model-name">Claude ') == len(MODEL_KEYS)
+    assert "+50 more accounts omitted" in Document(page).text
 
 
 def test_chinese_is_complete_and_the_homepage_has_separate_language_views():
     english, chinese = shown(ranking()), shown(ranking(), "zh")
     assert 'class="copy-zh"' not in english and "观测用量排行" not in english
     assert 'class="copy-en"' not in chinese and "Measured usage ranking" not in chinese
-    text = Document(chinese).text
-    for phrase in ("观测用量排行", "模型明细", "已计价 Token", "API 估值", "部分覆盖",
+    assert "观测用量排行" in chinese and "上报模型计价已匹配" not in chinese
+    text = Document(owner_view(ranking(), "zh")).text
+    for phrase in ("模型覆盖", "已计价 Token", "API 估值", "部分覆盖",
                    "上报模型计价已匹配", "缓存字段覆盖：读取 1／2 · 写入 2／2", "这不等于匿名",
                    "不是 Claude 订阅账单", "提示长度计价档位"):
         assert phrase in text
@@ -189,9 +203,11 @@ def test_common_reference_and_actual_model_estimate_keep_distinct_matching_scope
              "priced_samples": 11, "models": []}
     reference(entry)
     source = shown({**ranking(), "entries": [entry]})
-    cell = re.search(r'<td class="usage-estimate">(.*?)</td>', source, flags=re.S)[1]
-    assert "$1.02" not in cell and "Opus 5.5 reference" in Document(cell).text
-    visible = Document(source).text
+    cell = re.search(r'<td class="num usage-estimate">(.*?)</td>', source, flags=re.S)[1]
+    assert "$1.02" not in cell and "Opus 5.5 reference" in Document(source).text
+    assert "8.72M" not in source and "priced tokens" not in source
+    private = owner_view({**ranking(), "entries": [entry]})
+    visible = Document(private).text
     assert "2.15B" in visible and "Without matched model price 2.15B" in visible and "Output 8.72M" in visible
     assert "$1.02" in visible and "for 1.2M priced tokens" in visible
     main = re.search(r'<tr class="usage-ranking-row">(.*?)</tr>', source, flags=re.S)[1]
@@ -199,8 +215,8 @@ def test_common_reference_and_actual_model_estimate_keep_distinct_matching_scope
     assert "replies in priced scope" not in Document(main).text
     assert "1.2M" not in main and "8.72M" not in main and "Unpriced" not in main
     assert "Reported-model price matched: 11 of 6,118" in visible
-    assert 'title="2,145,853,715 tokens"' in source
-    assert "not generated or unique text" in visible
+    assert 'title="2,145,853,715 tokens"' in private
+    assert "Reported-model API estimate" in visible
 
 
 def test_exact_user_model_counters_and_cost_share_the_primary_29_reply_cohort():
@@ -225,7 +241,8 @@ def test_exact_user_model_counters_and_cost_share_the_primary_29_reply_cohort():
     for language in ("en", "zh"):
         source = shown({**ranking(), "entries": [entry]}, language)
         main = re.search(r'<tr class="usage-ranking-row">(.*?)</tr>', source, flags=re.S)[1]
-        details = re.search(r'<tr class="usage-ranking-detail">(.*?)</tr>', source, flags=re.S)[1]
+        assert 'class="usage-ranking-detail"' not in source
+        details = owner_view({**ranking(), "entries": [entry]}, language)
         text = Document(main).text
         assert "2.15B" in text and "$2.50" not in text
         assert "4.59M" in Document(details).text and "$2.50" in Document(details).text
@@ -251,8 +268,8 @@ def test_unpriced_user_shows_recorded_usage_and_status_instead_of_an_empty_row()
     assert "1.23K" in main and "$0.00" not in main
     assert "Output" not in Document(main).text
     assert "Not ranked yet" not in Document(main).text
-    assert "Recorded tokens" in Document(main).text
-    assert "Opus 5.5 reference" in Document(main).text
+    assert "Recorded tokens" not in Document(main).text
+    assert "Opus 5.5 reference" in Document(shown(report)).text
     assert "Member ••01" in Document(main).text
     assert "—" not in Document(main).text
 
@@ -262,7 +279,7 @@ def test_matching_reference_scope_is_required_to_publish_any_main_estimate():
     report["entries"] = [report["entries"][0]]
     for scope in (None, {}, {"total_tokens": True}, {"total_tokens": -1}, {"total_tokens": "1234"}):
         report["entries"][0]["reference_tokens"] = scope
-        cell = re.search(r'<td class="usage-estimate">(.*?)</td>', shown(report), flags=re.S)[1]
+        cell = re.search(r'<td class="num usage-estimate">(.*?)</td>', shown(report), flags=re.S)[1]
         assert "$1.00" not in cell and "Reference unavailable" in Document(cell).text
         assert "priced tokens" not in Document(cell).text
 
@@ -276,11 +293,11 @@ def test_live_shaped_legacy_user_is_visible_with_masked_member_code_in_both_lang
                        "cache_read_input_tokens": 10_947_596, "total_tokens": 10_948_800}
     entry["unpriced_tokens"] = entry["tokens"]
     reference(entry)
-    for language, status in (("en", "Opus 5.5 reference"), ("zh", "Opus 5.5 参考折算")):
+    for language in ("en", "zh"):
         main = re.findall(r'<tr class="usage-ranking-row">(.*?)</tr>',
                           shown(report, language), flags=re.S)[1]
         text = Document(main).text
-        assert "••28456317" in text and "10.95M" in text and status in text
+        assert "••28456317" in text and "10.95M" in text and "$2.20" in text
         suffix = "tokens" if language == "en" else "Token"
         assert f'title="10,948,800 {suffix}"' in main
         assert "—" not in text and "$0.00" not in text
@@ -360,7 +377,7 @@ def test_usage_ranking_shows_charging_rates_per_category_usd_and_model_schedule(
              "priced_samples": 36_192, "models": [model]}
     reference(entry)
     report = {**ranking(), "entries": [entry]}
-    page = shown(report, language)
+    page = owner_view(report, language)
     text = Document(page).text
     assert rate_heading in text
     assert breakdown_heading in text
@@ -369,7 +386,7 @@ def test_usage_ranking_shows_charging_rates_per_category_usd_and_model_schedule(
     assert "95.9%" in text and "$0.42" in text
     assert 'class="usage-rate-table"' in page
     assert "&amp;amp;" not in page and "&amp;times;" not in page
-    assert page.count('scope="row"') == 1
+    assert page.count('scope="row"') == 0
 
 
 def test_daily_trends_are_localized_bounded_and_break_at_missing_days():
@@ -380,7 +397,7 @@ def test_daily_trends_are_localized_bounded_and_break_at_missing_days():
     last = {"total_tokens": 1234, "reference_estimated_usd": row["reference_estimated_usd"]}
     row["daily"] = [None, zero, zero, None, None, None, last]
     before = deepcopy(report)
-    en, zh = shown(report), shown(report, "zh")
+    en, zh = owner_view(report), owner_view(report, "zh")
     assert report == before
     assert "Daily usage · UTC" in en and "每日用量 · UTC" not in en
     assert "每日用量 · UTC" in zh and "Daily usage · UTC" not in zh
@@ -393,8 +410,8 @@ def test_daily_trends_are_localized_bounded_and_break_at_missing_days():
     assert '$0.00' in chart and '&lt;$0.01' in chart and 'title="1,234 tokens"' in chart
     assert "Weekly totals include usage" not in en
     row["daily"][-1] = None
-    assert "Weekly totals include usage" in shown(report)
-    assert "周总量包含缺少每日明细的用量" in shown(report, "zh")
+    assert "Weekly totals include usage" in owner_view(report)
+    assert "周总量包含缺少每日明细的用量" in owner_view(report, "zh")
 
 
 @pytest.mark.parametrize("sample", [None, "PRIVATE", {}, {"total_tokens": True, "reference_estimated_usd": 0},
@@ -406,9 +423,9 @@ def test_invalid_daily_data_never_breaks_or_leaks_into_the_ranking(sample):
     report = ranking()
     report["window_start_day"] = "2026-12-01"
     report["entries"][0]["daily"] = [None] * 6 + [sample]
-    en = shown(report)
+    en = owner_view(report)
     assert 'class="usage-trend"' not in en and "PRIVATE" not in en
-    assert "1.23K" in en and "a***e" in en
+    assert "1.23K" in en and "a***e" not in en
 
 
 @pytest.mark.parametrize("start", ["<PRIVATE/>", "2026-02-29", "9999-12-31", None])
@@ -416,4 +433,4 @@ def test_invalid_daily_window_stays_hidden(start):
     report = ranking()
     report["window_start_day"] = start
     report["entries"][0]["daily"] = [{"total_tokens": 0, "reference_estimated_usd": 0}] * 7
-    assert 'class="usage-trend"' not in shown(report)
+    assert 'class="usage-trend"' not in owner_view(report)

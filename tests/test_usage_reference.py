@@ -4,14 +4,14 @@ from copy import deepcopy
 
 import pytest
 
-from ccfleetd import usersite
+from ccfleetd import usage, usersite
 from ccfleetd.bilingual import project_html
 from tests.test_public_usage import fleet_of, measure, reading
 from tests.test_ranking_cohort_review import Table
 
 
 def main(data, language="en"):
-    return Table(project_html(usersite.public_usage_panel(data), language, "/")).main()
+    return Table(project_html(usersite.public_usage_panel(usage.ranking_projection(data)), language, "/")).main()
 
 
 def test_identical_recorded_categories_rank_equally_without_rewriting_actual_model_estimates():
@@ -108,5 +108,5 @@ def test_reference_rendering_never_mutates_telemetry_or_publishes_untrusted_pric
     data["reference_pricing"].update(url="javascript:PRIVATE", model="PRIVATE",
                                      date="PRIVATE", rates_usd_per_million={"PRIVATE": 1})
     before = deepcopy(data)
-    source = usersite.public_usage_panel(data)
+    source = usersite.public_usage_panel(usage.ranking_projection(data))
     assert "PRIVATE" not in source and data == before

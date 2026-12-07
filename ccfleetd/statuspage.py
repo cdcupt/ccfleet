@@ -630,13 +630,13 @@ def performance_panel(report: Mapping[str, Any], now: float) -> str:
             "older traffic is not backfilled. The gateway retains anonymous daily numeric totals; "
             "native relays keep account-bound daily numeric totals in the slot report. "
             "This output-rate panel publishes no user, slot or model breakdown or individual "
-            "request timestamps. The homepage separately shows masked user usage "
-            "and model details.",
+            "request timestamps. The homepage separately shows masked names, seven-day "
+            "token totals and reference USD.",
             "输出速率在相同的七个 UTC 日期窗口内单独要求至少 20 个符合条件的流式回复。"
             "槽位端统计未知时，输出速率仍可能公开；槽位端统计已就绪时，输出速率也可能仍未知。"
             "只从新的观测开始收集，不补填历史流量。网关保留匿名每日数值汇总，原生转发在槽位报告"
             "中保留绑定账号的每日数值汇总。本速率面板不公开用户、槽位、模型细分或单次请求时间；"
-            "首页另行展示部分隐藏昵称的用户用量和模型详情。",
+            "首页另行展示遮盖后的名称、七日 Token 总量和美元参考折算值。",
             inline=True) + '</p>'
         + '<p>' + label(
             "Only combined numbers are public, even if only one account contributes. "

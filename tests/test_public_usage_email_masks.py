@@ -9,11 +9,11 @@ from ccfleetd import usage, usersite
 from ccfleetd.config import Config
 from tests.test_html_document_preservation import Document
 from tests.test_public_usage import NOW, fleet_of, reading
-from tests.test_public_usage_ranking import ranking, shown
+from tests.test_public_usage_ranking import owner_view, ranking, shown
 
 
 def measure(fleet):
-    return usage.public_summary(fleet, Config(heartbeat_max_age_s=300,
+    return usage._summary(fleet, Config(heartbeat_max_age_s=300,
                                              cookie_secret="test-public-member-key"), NOW)
 
 
@@ -129,7 +129,7 @@ def test_renderer_revalidates_mask_and_never_uses_injected_raw_email(mask):
 def test_public_method_and_privacy_disclose_fragments_and_reidentification(language, phrases):
     from ccfleetd import bilingual
 
-    method = Document(shown(ranking(), language)).text
+    method = Document(owner_view(ranking(), language)).text
     privacy = Document(bilingual.project_html(usersite.privacy_page(Config()), language,
                                                "/privacy")).text
     for phrase in phrases:

@@ -299,7 +299,7 @@ def test_timer_and_attempt_definitions_do_not_claim_end_to_end_task_success():
     assert "at least 20 eligible streamed replies" in text
     assert "older traffic is not backfilled" in text
     assert "no user, slot or model breakdown or individual request timestamps" in text
-    assert "homepage separately shows masked user usage and model details" in text
+    assert "homepage separately shows masked names, seven-day token totals and reference USD" in text
 
 
 def test_arbitrary_account_slot_content_and_raw_reports_are_never_rendered():

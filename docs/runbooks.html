@@ -223,23 +223,19 @@ slot, model, prompt, response, credential or individual event timestamp is store
 telemetry failures do not replay inference. Published sample counts describe measured coverage.
 The added table is compatible with the previous server image. Recovery must keep the latest
 consistent database; do not replace it with an older snapshot merely to clear telemetry.</p>
-<p>The <a href="/#usage-ranking">public homepage usage ranking</a> separately publishes
-measured token totals, model details and estimated standard API-equivalent USD values
-under partly masked user-chosen nicknames. Short nicknames are fully masked; missing
-nicknames use a generic label. Emails and account IDs are never public-name fallbacks.
-The primary ranking token total and estimate use the same priceable cohort. Output and reply
-counts remain in expanded details. Broader reported totals and older/unpriced tokens appear there,
-under a clearly separate scope. K/M/B mean thousand/million/billion;
-exact counts remain in tooltips, while reply sample counts stay precise.
-Processed totals include cached context counted again on each request; they are not generated
-or unique text. Estimates use reported model labels; these numeric aggregates retain no raw
-replies and cannot reliably reprice older model/fallback attribution.
-Masking is not anonymity. Estimates are not Claude subscription bills or amounts paid;
-measurement, model-price and cache coverage are shown, and missing or unpriced usage is
-unknown rather than zero. Existing validated aggregate tokens can remain visible without
-a model price; model details and cost estimates require new model-aware observations.
-Older model detail is not backfilled. See <a href="/privacy">Privacy</a> for this distinct
-public disclosure.</p>
+<p>The <a href="/#usage-ranking">public homepage usage ranking</a> shows rank,
+masked name, measured tokens and Opus 5.5 reference USD for seven UTC dates.
+The <a href="/account/usage#measured-usage">signed-in account page</a> shows daily trends,
+model versions, input, output and cache costs, measurement coverage and calculation details
+only for that account. Authorized administrators can expand any Fleet account under
+<code>/admin/usage</code>, including accounts outside the public top 50.
+A scoped console owner does not receive this view. Saved days stay with the original account after reassignment or downtime.
+Private machines still require explicit opt-in for inclusion in this measurement.</p>
+<p>When weekly totals appear without a chart, check whether the matching agent sends
+<code>usage_days</code> and whether its current identity and claim validate. The metrics
+helper reads existing UTC buckets. A weekly-only report cannot identify a day's usage.
+Do not divide a weekly total across days or add a rolling snapshot to its saved days.
+Missing measurements remain unknown. See <a href="/privacy">Privacy</a> for scope.</p>
 <h2 id="add-an-owner">Add an owner</h2>
 <ol>
 <li><em>server</em>: <code>ccfleetd node add &lt;node-id&gt; --owner &lt;name&gt; --region &lt;region&gt; [--rc-expected]</code>
