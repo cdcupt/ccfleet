@@ -30,6 +30,8 @@ from . import (
     payments,
     plans,
     pricing,
+    slot_inventory,
+    slot_inventory_ui,
     status,
     wallet,
     wallet_routes,
@@ -384,6 +386,11 @@ class _Look:
     #: Read-only provider state checked for the actual holder, never the admin viewer.
     devin_states: Optional[Mapping[tuple[str, Optional[str], Optional[str]], str]] = None
     health: Optional[Mapping[str, status.HealthCheck]] = None
+    inventory: Optional[Mapping[str, slot_inventory.Info]] = None
+
+    def metadata(self, slot):
+        info = (self.inventory or {}).get(slot["id"])
+        return slot_inventory_ui.metadata(info) if info else ""
 
 
 @dataclass(frozen=True)
@@ -414,21 +421,33 @@ def _slots_card(store: Store, accounts: Mapping[str, Mapping[str, Any]], csrf: s
     latest = store.latest_heartbeats()
     alerts = store.open_alerts()
     slot_rows = store.list_slots()
+    nodes = store.list_nodes()
     shared = {row["node_id"] for row in slot_rows if row.get("kind") == slotstates.MACHINE_SLOT}
     checks = {node["id"]: status.machine_check(latest.get(node["id"]),
         [alert for alert in alerts if alert["node_id"] == node["id"]], node["id"] in shared, now)
-        for node in store.list_nodes()}
+        for node in nodes}
+    inventory = slot_inventory.describe(store, nodes, slot_rows, latest, now, provider_states)
     look = _Look(accounts, alerts, store.get_channel_versions(), csrf, now,
-                 store.listening_since(), provider_states, checks)
-    rows = "".join(_machine_rows(store, node, (latest.get(node["id"]) or {}).get("payload") or {},
-                                 look)
-                   for node in store.list_nodes())
+                 store.listening_since(), provider_states, checks,
+                 inventory=inventory)
+    titles = {item.node_id: item.machine for item in inventory.values()
+              if item.machine != item.node_id}
+    grouped = {}
+    for node in nodes:
+        nid = node["id"]
+        content = _machine_rows(store, node, (latest.get(nid) or {}).get("payload") or {}, look)
+        if content:
+            title = titles.get(nid)
+            grouped.setdefault((title, "" if title else nid), []).append(content)
+    rows = "".join(slot_inventory_ui.group(title, parts) if title else "".join(parts)
+                   for (title, _), parts in grouped.items())
     body = SLOT_HEAD + rows if rows else (
         '<p class="quiet">No shared machines yet. A machine joins with its one slot, declared '
         'on the server: <code class="code-wrap">ccfleetd slot add &lt;machine&gt; '
         "--machine &lt;machine&gt; "
         "--unix-user slot01</code>.</p>")
-    return ('<section class="admin-block admin-slots"><h2 '
+    return ('<style>' + slot_inventory_ui.CSS + '</style>'
+            '<section class="admin-block admin-slots"><h2 '
         'id="slots" data-copy-zh=\"槽位\">Slots</h2>'
             '<p class="admin-section-intro" '
                 'data-copy-zh=\"查看每个槽位的持有人，'
@@ -507,7 +526,7 @@ def _slot_row(slot: Mapping[str, Any], machine: _Machine, report: Mapping[str, A
                      + '" data-fleet-readonly>'
                      + status.health_html(look.health[node["id"]], look.now) + '</li>')
     return _row(node["id"], slot["state"], shown, cells, notes + list(machine.notes), manage,
-                row_key=slot["id"])
+                row_key=slot["id"], metadata=look.metadata(slot))
 
 
 def _own_row(slot: Mapping[str, Any], machine: _Machine,
@@ -532,7 +551,7 @@ def _own_row(slot: Mapping[str, Any], machine: _Machine,
                      + '" data-fleet-readonly>'
                      + status.health_html(look.health[node["id"]], look.now) + '</li>')
     return _row(node["id"], slot["state"], shown, cells, notes + list(machine.notes), manage,
-                row_key=slot["id"])
+                row_key=slot["id"], metadata=look.metadata(slot))
 
 
 def _empty_row(machine: _Machine, look: _Look) -> str:
@@ -550,7 +569,7 @@ def _empty_row(machine: _Machine, look: _Look) -> str:
 
 
 def _row(machine_id: str, state: str, shown: str, cells: str, notes: list[str], manage: str,
-         *, opened: bool = False, row_key: str = "") -> str:
+         *, opened: bool = False, row_key: str = "", metadata: str = "") -> str:
     """A row: its cells, a line for each thing it has more to say about, and
     its actions folded under Manage — a details element, so no script."""
     key = escape(row_key or machine_id)
@@ -558,7 +577,7 @@ def _row(machine_id: str, state: str, shown: str, cells: str, notes: list[str], 
             + "".join(notes) + '</ul>')
     return (f'<div class="slotrow" data-machine="{escape(machine_id)}" '
             f'data-state="{escape(state)}"><div class="slotline" '
-            f'id="admin-line-{key}" data-fleet-readonly>{cells}</div>{said}'
+            f'id="admin-line-{key}" data-fleet-readonly>{cells}</div>{said}{metadata}'
             f'<details class="manage"{" open" if opened else ""}>'
             f'<summary data-copy-zh="管理 {escape(shown)}">Manage'
             f'<span class="vh"> {escape(shown)}</span> '
