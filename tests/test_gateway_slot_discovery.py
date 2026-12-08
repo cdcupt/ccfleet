@@ -98,12 +98,12 @@ def setup(client, *args):
     return client.loaded["main"](["gateway", "setup", *args])
 
 
-def test_explicit_devin_setup_uses_one_fresh_owned_slot_and_validated_provider(discovery, monkeypatch, capsys):
+def test_explicit_anthropic_setup_uses_one_fresh_owned_slot_and_validated_provider(discovery, monkeypatch, capsys):
     calls, _ = network(discovery, monkeypatch)
-    assert setup(discovery, "--provider", "devin", "--slots", "reused") == 0
-    assert enrollments(calls)[0][2]["provider"] == "devin"
-    assert enrollments(calls)[0][2]["slot_ids"] == ["fresh-slot"]
-    assert discovery.loaded["load_gateway"]()["provider"] == "devin"
+    assert setup(discovery, "--provider", "anthropic", "--slots", "one") == 0
+    assert enrollments(calls)[0][2]["provider"] == "anthropic"
+    assert enrollments(calls)[0][2]["slot_ids"] == ["slot-one"]
+    assert discovery.loaded["load_gateway"]()["provider"] == "anthropic"
     pairings_unchanged(discovery)
     output = capsys.readouterr()
     assert SECRET not in output.out + output.err and not discovery.calls
@@ -131,7 +131,8 @@ def test_devin_unavailable_or_non_owned_selection_never_enrolls(discovery, monke
     else:
         names = ["someone-elses-slot"]
     calls, _ = network(discovery, monkeypatch, available_slots=available, options_providers=options)
-    assert setup(discovery, "--provider", "devin", "--slots", *names) == 2
+    with pytest.raises(SystemExit):
+        setup(discovery, "--provider", "devin", "--slots", *names)
     assert not enrollments(calls) and discovery.loaded["load_gateway"]() is None
     assert not discovery.calls
     pairings_unchanged(discovery)
@@ -152,10 +153,10 @@ def test_malformed_status_provider_never_silently_defaults_or_leaks(discovery, m
     assert SECRET not in output.out + output.err
 
 
-@pytest.mark.parametrize("provider", ["anthropic", "unknown", {"private": SECRET}])
+@pytest.mark.parametrize("provider", ["devin", "unknown", {"private": SECRET}])
 def test_enrollment_cannot_accept_a_different_or_invalid_provider(discovery, monkeypatch, capsys, provider):
     calls, _ = network(discovery, monkeypatch, returned_provider=provider)
-    assert setup(discovery, "--provider", "devin", "--slots", "reused") == 2
+    assert setup(discovery, "--provider", "anthropic", "--slots", "one") == 2
     assert len(enrollments(calls)) == 1 and discovery.loaded["load_gateway"]() is None
     pairings_unchanged(discovery)
     output = capsys.readouterr()
@@ -175,13 +176,12 @@ def test_unchanged_setup_without_provider_keeps_existing_devin_key(discovery, mo
 
 
 @pytest.mark.parametrize("local_provider", ["devin", "anthropic"])
-def test_reconfiguration_without_provider_keeps_current_website_provider(discovery, monkeypatch, local_provider):
+def test_retired_provider_cannot_be_reenrolled_implicitly(discovery, monkeypatch, local_provider):
     profile(discovery, provider=local_provider, slot_ids=["slot-one"])
     calls, _ = network(discovery, monkeypatch, current_provider="devin")
-    assert setup(discovery, "--slots", "reused") == 0
-    assert enrollments(calls)[0][2]["provider"] == "devin"
-    assert discovery.loaded["load_gateway"]()["provider"] == "devin"
-    assert discovery.loaded["load_gateway"]()["slot_ids"] == ["fresh-slot"]
+    assert setup(discovery, "--slots", "reused") == 2
+    assert not enrollments(calls)
+    assert discovery.loaded["load_gateway"]()["provider"] == local_provider
     pairings_unchanged(discovery)
 
 
@@ -193,10 +193,11 @@ def test_status_refresh_preserves_web_choice_without_rewriting_saved_pairing_or_
     pairings_unchanged(discovery)
 
 
-def test_explicit_devin_reuses_key_after_website_changed_cached_anthropic(discovery, monkeypatch):
+def test_retired_provider_cannot_be_selected_even_if_server_reports_it(discovery, monkeypatch):
     saved = profile(discovery, provider="anthropic", slot_ids=["slot-one"])
     calls, state = network(discovery, monkeypatch, current_provider="devin")
-    assert setup(discovery, "--provider", "devin", "--slots", "one") == 0
+    with pytest.raises(SystemExit):
+        setup(discovery, "--provider", "devin", "--slots", "one")
     assert not enrollments(calls) and state["provider"] == "devin"
     assert discovery.loaded["load_gateway"]()["key_id"] == saved["key_id"]
     assert discovery.loaded["load_gateway"]()["secret"] == saved["secret"]

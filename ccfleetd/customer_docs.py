@@ -1172,62 +1172,12 @@ def _client_command_reference() -> str:
     )
 
 
-def _devin_cli_connection() -> str:
-    return (
-        '<h3 id="devin-cli">'
-        + label('Choose Devin from an already paired computer',
-                '在已配对的电脑上选择 Devin', inline=True)
-        + '</h3>'
-        + bi(
-            '<p>Devin works through your own verified slot. Once it says '
-            '<strong>Devin ready</strong>, open <a href="/account">Your slots</a> and '
-            'choose <strong>Use Devin on my computer</strong>. Follow its three steps '
-            'in order: update Fleet, save the connection, then start coding.</p>'
-            '<p>For an already paired computer, Fleet 0.2.7 can also save that choice '
-            'directly from the CLI. Replace <code>PAIRED_SLOT</code> '
-            'with a working saved pairing that authorizes your account. Replace '
-            '<code>DEVIN_SLOT</code> with the current name or ID from the remote list:</p>',
-            '<p>Devin 通过你自己已验证的槽位工作。显示 <strong>Devin 已就绪</strong>后，'
-            '打开<a href="/account">我的槽位</a>，选择<strong>在电脑上使用 Devin</strong>，'
-            '依次完成三步：更新 Fleet、保存连接、开始编程。</p>'
-            '<p>电脑已有配对时，Fleet 0.2.7 也可直接在 CLI 保存这个选择。'
-            '把 <code>PAIRED_SLOT</code> 换成可用的已有配对，用它授权'
-            '访问自己的账号；把 <code>DEVIN_SLOT</code> 换成远程列表中的当前名称或 ID：</p>',
-        )
-        + '<pre><code>ccfleet update\nccfleet list --remote --slot PAIRED_SLOT\n'
-        'ccfleet gateway setup --slot PAIRED_SLOT --slots DEVIN_SLOT --provider devin\n'
-        'ccfleet claude --transport gateway --slot DEVIN_SLOT --model claude-opus-5-5 '
-        '--effort max --new -- --safe-mode</code></pre>'
-        + bi(
-            '<p>Devin requires exactly one verified slot of your own. This setup saves '
-            'a Fleet connection key; it does not sign in to Devin. An unready slot is '
-            'rejected. Omitting <code>--provider</code> preserves the provider for the same '
-            'saved pairing and server; a new connection defaults to Anthropic. Plain '
-            '<code>ccfleet list</code> shows saved pairings, which can contain old names. '
-            'The first slot authorizes the lookup; the second is where Devin runs. '
-            'The first launch above turns off custom plugins and MCP tools for that '
-            'session. Use <code>--remote</code> to check current ownership and names. To authorize '
-            'the lookup with a specific working pairing, run '
-            '<code class="code-wrap">ccfleet list --remote --slot PAIRED_SLOT</code>.</p>',
-            '<p>Devin 只接受一个已验证的自有槽位。这里保存的是 Fleet 连接密钥，不是登录 '
-            'Devin；槽位未就绪时会拒绝配置。省略 <code>--provider</code> 时，同一配对和'
-            '服务器保留已有服务选择，新连接默认 Anthropic。直接运行 <code>ccfleet list</code> '
-            '只显示已保存的配对，其中可能有旧名称。第一个槽位用来授权查询，第二个槽位才是 '
-            'Devin 运行的位置。上述首次启动会仅在本次会话关闭自定义插件与 MCP 工具。'
-            '加 <code>--remote</code> 查询当前归属'
-            '与名称。若要用指定的有效配对查询，运行 '
-            '<code class="code-wrap">ccfleet list --remote --slot PAIRED_SLOT</code>。</p>',
-        )
-    )
-
-
 def _client_tools() -> str:
     """Current local controls; commands are shared between the language pages."""
     return (
         '<div class="card" id="client-tools">'
         + bi("<h2>Everyday commands</h2>", "<h2>日常操作</h2>")
         + _client_command_reference()
-        + _devin_cli_connection()
         + bi(
             "<p>Use the menu to start a new conversation, continue your last one, or "
             "resume a saved conversation. Your native Claude history stays private on this "

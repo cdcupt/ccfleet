@@ -285,7 +285,7 @@ def _saved_gateway(client, monkeypatch):
     return device, profile
 
 
-@pytest.mark.parametrize("provider_args", [[], ["--provider", "devin"]])
+@pytest.mark.parametrize("provider_args", [[], ["--provider", "anthropic"]])
 def test_setup_refreshes_website_provider_before_deciding_to_create_key(
         client, monkeypatch, capsys, provider_args):
     device, saved = _saved_gateway(client, monkeypatch)
@@ -297,13 +297,13 @@ def test_setup_refreshes_website_provider_before_deciding_to_create_key(
         if url.endswith("/options"):
             assert token == device["device_token"]
             return {"available": True, "base_url": saved["base_url"],
-                    "providers": ["anthropic", "devin"], "slots": [
-                {"id": "slot-one", "name": "one", "providers": ["anthropic", "devin"]}]}
+                    "providers": ["anthropic"], "slots": [
+                {"id": "slot-one", "name": "one", "providers": ["anthropic"]}]}
         assert url.endswith("/status") and token == saved["secret"]
-        return {"ready": True, "provider": "devin", "slots": [
+        return {"ready": True, "provider": "anthropic", "slots": [
             {"id": "slot-one", "name": "one"}], "key": {
                 "id": saved["key_id"], "slot_ids": saved["slot_ids"],
-                "mode": "sticky", "provider": "devin"}}
+                "mode": "sticky", "provider": "anthropic"}}
 
     monkeypatch.setitem(client.scope, "api_json", api)
     before = _snapshot(client.personal)
