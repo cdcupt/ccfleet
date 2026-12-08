@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 DEFAULT_SERVER = "https://ccfleet.io"
-CLIENT_VERSION = "0.2.42"
+CLIENT_VERSION = "0.2.43"
 RELEASE_PUBLIC_KEY = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJAfp/o543ltpXhS4vumv2mParGmmLV8mQ42xW9usGhn"
 )
@@ -3872,6 +3872,69 @@ def print_local_selection(config: dict[str, Any], profile=None, rows=()) -> None
         print(f"Local route: paired slot {slot_label(device.get('slot_name'))}.")
 
 
+INVENTORY_FIELDS = (
+    "machine", "name", "slot_id", "node_id", "state", "region", "model_provider",
+    "host_provider", "ip_provider", "ip_type", "egress_ip", "last_report", "freshness",
+)
+
+
+def inventory(device: dict[str, Any]) -> tuple[str, list[dict[str, str]]]:
+    """Read only the server-authorized inventory. Search terms stay on this computer."""
+    url = _gateway_url(device["server"]) + "/api/cli/inventory"
+    rows = []
+    scope = ""
+    for page in range(1000):
+        response = api_json(url + (f"/{page}" if page else ""), device["device_token"],
+                            method="GET")
+        scope = scope or response.get("scope")
+        batch = response.get("slots")
+        if (scope not in ("mine", "all") or response.get("scope") != scope
+                or not isinstance(batch, list) or len(batch) > 32
+                or type(response.get("more")) is not bool
+                or (response["more"] and len(batch) != 32)):
+            raise CliError("invalid inventory response")
+        for row in batch:
+            if (not isinstance(row, dict) or set(row) != set(INVENTORY_FIELDS)
+                    or not row["slot_id"] or not row["node_id"]
+                    or any(not isinstance(v, str) or len(v) > 256 or (v and not v.isprintable())
+                           for v in row.values())):
+                raise CliError("invalid inventory record")
+            rows.append(row)
+        if not response["more"]:
+            return scope, rows
+    raise CliError("too many inventory pages")
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    device = choose_device(load_config(), args.slot)
+    scope, rows = inventory(device)
+    terms = " ".join(args.terms).casefold().split()
+    matches = [row for row in rows
+               if all(term in " ".join(row.values()).casefold() for term in terms)]
+    matches.sort(key=lambda row: (row["machine"].casefold(), row["slot_id"]))
+    if args.json:
+        print(json.dumps({"scope": scope, "slots": matches}, ensure_ascii=False))
+        return 0
+    if not matches:
+        print("No matching slots.")
+        return 0
+    print("All machines (admin)" if scope == "all" else "Your machines")
+    previous = None
+    for row in matches:
+        if row["machine"] != previous:
+            print("\n" + row["machine"])
+            previous = row["machine"]
+        name = row["name"]
+        if name != row["slot_id"]:
+            name += " (" + row["slot_id"] + ")"
+        print(f"  {name} · {row['state']} · {row['model_provider'] or '—'}")
+        print(f"    Node {row['node_id']} · {row['region'] or '—'} · Host {row['host_provider'] or '—'}")
+        print(f"    Egress {row['egress_ip'] or '—'} · IP provider {row['ip_provider'] or '—'}"
+              f" · {row['ip_type'] or 'unknown'}")
+        print(f"    Last report {row['last_report'] or '—'} · {row['freshness']}")
+    return 0
+
+
 def cmd_list(args: argparse.Namespace) -> int:
     config = load_config()
     selected = local_slot_choice(config)
@@ -4783,6 +4846,10 @@ def parser() -> argparse.ArgumentParser:
     project.add_argument("--remote-project", default="", metavar="ID",
                          help="existing project ID from ccfleet project list")
     project.add_argument("--yes", action="store_true", help="explicitly approve upload/apply")
+    search = sub.add_parser("search", help="search your machines and slots (admins see all)")
+    search.add_argument("terms", nargs="*", help="match names, IPs, providers or other fields")
+    search.add_argument("--slot", default="", help="saved pairing used for authentication")
+    search.add_argument("--json", action="store_true", help="print structured results")
     listing = sub.add_parser("list",
                              help="list saved pairings, or current owned slots with --remote")
     listing.add_argument("--remote", action="store_true", help="fetch your current owned slots")
@@ -4885,6 +4952,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             return cmd_snapshot(args)
         if args.command == "project":
             return cmd_project(args)
+        if args.command == "search":
+            return cmd_search(args)
         if args.command == "list":
             return cmd_list(args)
         if args.command == "use":
