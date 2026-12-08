@@ -186,6 +186,11 @@ $HOME/.local/bin/ccfleet-next local --check
 $HOME/.local/bin/ccfleet-next local</code></pre>
 <p>When ready, <code>ccfleet update</code> updates your usual launcher; <code>ccfleet update --rollback</code> restores the previous version. See the <a href="https://ccfleet.io/docs/guide#new-domain">new-address guide</a>. No new pairing or connection key is needed for the domain change.</p></section>
 <h2 id="diagnostics-signed-updates-and-background-work">Diagnostics, signed updates and background work</h2>
+<p>Run <code>ccfleet diagnose</code> on the affected computer. It checks local Claude,
+samples HTTPS and route readiness, and tests gateway uploads and streaming with synthetic
+data. It explains failures and saves a private report under the Fleet configuration
+directory. Use <code>--quick</code> to skip the 32-second upload.
+See the <a href="docs/local-relay.html#full-diagnosis">diagnostic guide</a>.</p>
 <pre><code class="language-bash">ccfleet status --json
 ccfleet doctor --privacy --json --export ./ccfleet-support.json
 ccfleet version --json
