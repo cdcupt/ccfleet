@@ -6,6 +6,7 @@ import socket
 import threading
 import weakref
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -346,3 +347,66 @@ def test_peer_close_is_detected_even_with_an_unread_queued_body():
         with contextlib.suppress(OSError):
             remote.close()
         local.close()
+
+
+def test_progressing_body_can_span_multiple_idle_windows():
+    elapsed, timeouts = 0, []
+
+    def read1(size):
+        nonlocal elapsed
+        elapsed += 15
+        return b"x" * min(size, 10)
+
+    handler = SimpleNamespace(connection=SimpleNamespace(settimeout=timeouts.append),
+                              rfile=SimpleNamespace(read1=read1))
+    assert gateway._read_body(handler, 25, lambda: elapsed) == b"x" * 25
+    assert elapsed == 45
+    assert timeouts == [30, 30, 30, 15]
+    # A trickle of data may never bypass the absolute cap, even on the final read.
+    elapsed = 0
+    with pytest.raises(TimeoutError):
+        gateway._read_body(handler, 80, lambda: elapsed)
+    assert elapsed == 120
+    assert timeouts[-2:] == [15, 15]
+
+
+@pytest.mark.parametrize("cause", ["idle", "total", "eof"])
+def test_incomplete_upload_returns_408_and_releases_admission(scenario, monkeypatch, cause):
+    if cause == "idle":
+        monkeypatch.setattr(gateway, "BODY_IDLE_SECONDS", 0.15)
+    elif cause == "total":
+        monkeypatch.setattr(gateway, "BODY_TOTAL_SECONDS", 0.15)
+    with queued_peer(scenario) as peer:
+        peer.sendall(b"{")
+        if cause == "eof":
+            peer.shutdown(socket.SHUT_WR)
+        reply = bytearray()
+        while chunk := peer.recv(4096):
+            reply.extend(chunk)
+        headers, body = reply.split(b"\r\n\r\n", 1)
+        assert headers.split()[1] == b"408"
+        assert json.loads(body)["error"]["message"] == "The model request body did not arrive."
+    assert_empty(scenario)
+    assert not scenario.pool.attempts
+    assert request(scenario)[0] == 200
+
+
+def test_diagnostic_stream_verifies_upload_and_never_dispatches(scenario):
+    status, body, headers = request(scenario, b"x" * 1048576, path=gateway.DIAGNOSTIC_PATH)
+    assert status == 200
+    assert headers["Content-Type"] == "text/event-stream"
+    assert b"no-store" in headers["Cache-Control"].encode()
+    assert body == b"event: upload\ndata: 1048576\n\nevent: complete\ndata: ok\n\n"
+    assert not scenario.pool.attempts
+    assert_empty(scenario)
+
+
+def test_diagnostic_rejects_bad_framing_credentials_and_content(scenario):
+    path = gateway.DIAGNOSTIC_PATH
+    assert request(scenario, b"{}", path=path, token="invalid")[0] == 401
+    assert request(scenario, b"{}", path=path)[0] == 400
+    assert request(scenario, b"{}", path=path + "?extra")[0] == 400
+    status, body, _ = request(scenario, b"private!" * 131072, path=path)
+    assert status == 400 and b"private!" not in body
+    assert not scenario.pool.attempts
+    assert_empty(scenario)
