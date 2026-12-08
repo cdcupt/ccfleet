@@ -498,8 +498,6 @@ def _on_slot(store: Store, slot: Mapping[str, Any], holder: str, action: str,
 # footer, the same on every page people are sent to), the account page, the
 # doors, and the progress a slot shows while the machine works on it.
 USER_CSS = CSS + """
-.devin-connection{border:1px solid var(--rule);border-radius:12px;padding:0 16px 16px;margin:16px 0}
-.devin-connection p{max-width:66ch}
 .provider-other{margin:16px 0;border-top:1px solid var(--rule);padding-top:12px}
 .provider-other>summary{cursor:pointer;font-weight:650}
 body.site{font-size:15.5px;display:flex;flex-direction:column;min-height:100vh}
@@ -832,7 +830,6 @@ border-top:1px solid var(--rule-soft)}
 .account-dashboard .connect-first-time{margin:14px 0;padding:10px 12px;
 border:1px solid var(--rule-soft);border-radius:9px;background:var(--inset)}
 .account-dashboard .connect-first-time>summary{cursor:pointer;font-size:12px;font-weight:600}
-.account-dashboard .devin-optional{margin:12px 0;padding:0;border:0}
 .account-dashboard .provider-optional{border:1px solid var(--acc-line);
 border-radius:12px;background:var(--panel);overflow:hidden}
 .account-dashboard .provider-optional>summary{display:flex;align-items:center;gap:12px;
@@ -1437,7 +1434,6 @@ def page(store: Store, cfg: Config, account: Optional[Mapping[str, Any]],
     """The whole page, for one person. Signed out, it offers sign-in and nothing else."""
     if account is None:
         return _signed_out(cfg)
-    from . import trial_routes
 
     held = store.list_slots(held_by=account["id"])
     recurring_slots = set()
@@ -1560,7 +1556,6 @@ def page(store: Store, cfg: Config, account: Optional[Mapping[str, Any]],
         + '</a></p></div><a class="btn quiet" href="/docs/guide">'
         + label('Setup help', '设置帮助', inline=True) + '</a></div>'
         + _account_nav("/account", monthly=_monthly_management(store, cfg, account)) + banner
-        + trial_routes.entry(cfg)
         + (_wallet_panel(store, account, topup_ready=topup_ready, csrf=csrf, compact=bool(held))
            if wallet_routes.enabled(cfg) else
            '<div class="card allowance"><div><h2>'
@@ -1577,8 +1572,7 @@ def page(store: Store, cfg: Config, account: Optional[Mapping[str, Any]],
         + (
             '<p class="note">Your slot is a Linux account on a '
             'machine we operate, with its own '
-            'home and your own provider sign-in. Claude Code runs on your computer; '
-            'a verified Devin slot uses native Devin CLI for model replies. '
+            'home and your own provider sign-in. Claude Code runs on your computer. '
             "Other people's slots on the "
             "machine cannot read yours; the machine's administrators "
             'technically can. This page '
@@ -1591,8 +1585,7 @@ def page(store: Store, cfg: Config, account: Optional[Mapping[str, Any]],
     body = body[:note_start] + _blocks(body[note_start:], [
         (
             '槽位是在我们运营的机器上的独立 Linux 账号，'
-            '拥有自己的目录和服务商登录。Claude Code 在本机运行；通过验证的 Devin 槽位'
-            '使用原生 Devin CLI 获取模型回复。'
+            '拥有自己的目录和服务商登录。Claude Code 在本机运行。'
             '普通用户的其他槽位无法读取你的文件，'
             '但机器管理员在技术上可以。本页不展示文件或对话。'
             '服务商登录凭据只写入槽位所在机器，Fleet '
@@ -1614,11 +1607,7 @@ def slots_page(store: Store, cfg: Config, now: float, query: Mapping[str, str], 
             + label("Slots & pricing", "槽位与价格", inline=True) + ' '
             + offer_ui.alpha_label() + '</h1><p class="sub">'
             + label("Compare providers, network types and current Alpha quotes.",
-                    "比较服务商、网络类型与当前 Alpha 报价。", inline=True) + '</p><p>'
-            + '<a href="/docs/library/docs/devin.html#prices">'
-            + label('Compare Claude and Devin subscription prices',
-                    '比较 Claude 与 Devin 订阅价格', inline=True)
-            + '</a></p></div>'
+                    "比较服务商、网络类型与当前 Alpha 报价。", inline=True) + '</p></div>'
             + offer_ui.public_browse(store, now, cfg.heartbeat_max_age_s, query))
     return _shell("Slots & pricing", body, here="/slots", viewer=viewer, width="wide")
 
@@ -1714,7 +1703,7 @@ def _signed_out(cfg: Config) -> str:
         '<p>ccfleet gives you a slot on a machine we operate: '
         'your own Linux '
         'account there for your own provider sign-in. Use original Claude Code on your '
-        'computer; choose Anthropic or a verified Devin pilot slot on this website. '
+        'computer and connect through your slot. '
         'The operator decides who gets slots.</p>'
         '<p>Sign in to see the slots you hold.</p>'
         '<div class="sign-in-action"><a class="btn primary big" '
@@ -1733,8 +1722,8 @@ def _signed_out(cfg: Config) -> str:
         "登录管理我的槽位",
         (
             'Fleet 槽位是在我们运营的机器上的独立 Linux 账号。'
-            '槽位保存你自己的服务商登录。原版 Claude Code 在本机运行；网页可以选择 '
-            'Anthropic，或通过验证的 Devin 试点槽位。'
+            '槽位保存你自己的服务商登录。原版 Claude Code 在本机运行，通过网页管理你的 '
+            'Anthropic 槽位。'
             '槽位由运营方分配。'
         ),
         "登录后可查看并管理你持有的槽位。",
@@ -1799,14 +1788,13 @@ def privacy_page(cfg: Config, viewer: Optional[Viewer] = None) -> str:
                     "A paid private slot is on a machine we operate: "
                     "your own Linux account there, "
                     "for your own provider sign-in. Original Claude Code runs on your "
-                    'computer. Anthropic is the default; verified own-slot Devin is a '
-                    'pilot. The operator decides who gets '
+                    "computer with your Anthropic slot. The operator decides who gets "
                     f"slots. To reach the operator, write to {contact}."
                 ),
                 (
                     "Fleet 槽位是在我们运营的机器上的独立 Linux 账号，"
-                    "保存你自己的服务商登录，原版 Claude Code 在你的电脑上运行。默认使用 "
-                    "Anthropic；通过验证的自有槽位也能使用 Devin 试点。"
+                    "保存你自己的服务商登录，原版 Claude Code 在你的电脑上运行，"
+                    "使用你的 Anthropic 槽位。"
                     f"槽位由运营方分配。联系运营方：{contact_zh}。"
                 ),
             ),
@@ -1818,14 +1806,14 @@ def privacy_page(cfg: Config, viewer: Optional[Viewer] = None) -> str:
                     "selected model context over HTTPS "
                     "to Fleet; Fleet chooses one of your selected slots "
                     "and uses its selected provider account to "
-                    "request a reply from Anthropic or native Devin. The reply returns "
+                    "request a reply from Anthropic. The reply returns "
                     "to your computer."
                 ),
                 (
                     "可以把 Fleet 看作接待台：电脑负责文件和工具操作，"
                     "需要模型回复时，把选定的上下文通过 HTTPS 发给 "
                     "Fleet。"
-                    "Fleet 选择你指定的槽位，按设置使用自己的 Anthropic 或原生 Devin "
+                    "Fleet 选择你指定的槽位，使用你自己的 Anthropic "
                     "账号请求回复，再把回复送回电脑。"
                 ),
             ),
@@ -1850,38 +1838,6 @@ def privacy_page(cfg: Config, viewer: Optional[Viewer] = None) -> str:
                     "我们只保留邮箱和 ID，不请求姓名、照片、联系人，"
                     "也不获取 Gmail、Drive 等其他 Google 服务的访问权限。"
                 ),
-            ),
-        ],
-    )
-    body += card(
-        "When you choose Devin", "选择 Devin 时", [
-            (
-                "Devin runs its own native agent on your slot. It receives the selected "
-                "model context and returns replies and tool requests. The gateway and "
-                "machine administrators can read that context. Read, Edit and Bash still "
-                "run on your computer with Claude Code’s permissions.",
-                "Devin 在你的槽位上运行自己的原生智能体，接收选定的模型上下文，返回回复和工具请求。"
-                '网关和机器管理员能够读取这些上下文。Read、Edit、Bash 仍按 Claude Code '
-                '的权限在本机执行。',
-            ),
-            (
-                "Native Devin may keep session data and tool-handoff records on the slot, "
-                "including selected context and replies. These are separate from your "
-                "local Claude Code history and may remain until the slot is cleared. "
-                "The provider credential stays on the slot; the Fleet website does not "
-                "offer a password or provider-token collection form.",
-                "原生 Devin 可能在槽位保存会话数据与工具交接记录，其中可能包含选定的上下文和回复。"
-                "它们与本机 Claude Code 历史分开，可能一直保留到槽位被清理。服务商凭证保存在槽位；"
-                "Fleet 网页目前不提供收集服务商密码或令牌的表单。",
-            ),
-            (
-                "Fleet stores your provider choice and account-verification fingerprint, "
-                "runtime version, supported features and latest verification time. This "
-                "lets it check that the account still belongs to the current slot holder. "
-                '<a href="/docs/library/docs/devin.html#connect">Devin setup and limits</a>.',
-                "Fleet 保存你选择的服务商、账号验证指纹、运行版本、受支持功能和最近验证时间，"
-                "用于检查账号是否仍属于当前槽位持有者。"
-                '<a href="/docs/library/docs/devin.html#connect">Devin 设置与限制</a>。',
             ),
         ],
     )
@@ -2592,10 +2548,6 @@ def privacy_page(cfg: Config, viewer: Optional[Viewer] = None) -> str:
             ),
         ],
     )
-    if cfg.devin_trial_enabled and not cfg.broker_only:
-        from . import trial_routes
-
-        body += trial_routes.privacy()
     return _shell("privacy", body, here="/privacy", width="doc", viewer=viewer)
 
 

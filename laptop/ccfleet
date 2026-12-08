@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 DEFAULT_SERVER = "https://ccfleet.io"
-CLIENT_VERSION = "0.2.45"
+CLIENT_VERSION = "0.2.46"
 RELEASE_PUBLIC_KEY = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJAfp/o543ltpXhS4vumv2mParGmmLV8mQ42xW9usGhn"
 )
@@ -553,9 +553,8 @@ def cmd_gateway(args: argparse.Namespace) -> int:
             return 0
     provider = requested_provider or (
         previous.get("provider", "anthropic") if same_previous else "anthropic")
-    if provider == "devin" and (len(selected) != 1 or not any(
-            slot["id"] == selected[0] and "devin" in slot.get("providers", []) for slot in slots)):
-        raise CliError("Devin requires exactly one of your verified ready slots")
+    if provider != "anthropic":
+        raise CliError("This provider is retired. Choose --provider anthropic to create a new connection.")
     answer = api_json(server + "/api/cli/gateway", device["device_token"],
                       {"name": args.name or "This computer", "slot_ids": selected,
                        "mode": args.routing, "provider": provider})
@@ -879,7 +878,7 @@ def local_route(config: dict[str, Any], wanted: str = "", transport: str = "auto
 
 
 def print_local_route(route: dict[str, Any]) -> None:
-    provider = "Devin" if route["provider"] == "devin" else "Claude / Anthropic"
+    provider = "Legacy provider" if route["provider"] == "devin" else "Claude / Anthropic"
     transport = "HTTPS gateway" if route["gateway"] is not None else "paired slot bridge"
     print(f"Selected route: {slot_label(route['slot_name'])} · {provider} · {transport}.",
           file=sys.stderr, flush=True)
@@ -3066,101 +3065,6 @@ def openrouter_auth(base: str, query: str):
     return token, catalog_for(token), True
 
 
-def devin_trial_key() -> str:
-    """Check a trial key before storing it. Never pass a key in the argument list."""
-    variable = os.environ.get("CCFLEET_DEVIN_TRIAL_KEY")
-    saved = None if variable is not None else read_private_profile("devin-trial.json")
-    token = variable if variable is not None else (saved or {}).get("token")
-    page = DEFAULT_SERVER + "/account/devin-trial"
-    while True:
-        entered = token is None
-        if entered:
-            if not sys.stdin.isatty():
-                raise CliError("run ccfleet devin --check in a terminal with a key from " + page)
-            try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("error", getpass.GetPassWarning)
-                    token = getpass.getpass(f"Paste the Fleet trial key from {page} (hidden): ")
-            except (EOFError, getpass.GetPassWarning):
-                raise CliError("a private terminal is required to enter your trial key") from None
-        if not isinstance(token, str) or not re.fullmatch(r"cct_[0-9a-f]{64}", token):
-            raise CliError("use Copy trial key at " + page + ", or clear a saved key with "
-                           "ccfleet devin --forget-key")
-        try:
-            result = api_json(DEFAULT_SERVER + "/trial/v1/status", token, method="GET")
-        except CliError as error:
-            if error.status == 401 and saved is not None and not entered and sys.stdin.isatty():
-                print("The saved trial key expired or was replaced.", file=sys.stderr)
-                token = saved = None
-                continue
-            if error.status == 401:
-                raise CliError("get a current Fleet trial key at " + page) from None
-            raise CliError("could not verify the Devin trial. Check " + page) from None
-        state = result.get("state")
-        if state != "ready" or result.get("model") != "claude-opus-5-5":
-            why = {"busy": "busy, try again shortly", "limit": "at today's limit",
-                   "paused": "paused"}.get(state if isinstance(state, str) else "", "unavailable")
-            raise CliError("Devin trial is " + why + ". No model request sent. See " + page)
-        if entered:
-            write_private_profile("devin-trial.json", {"token": token})
-            print("Trial key saved privately. Use ccfleet devin --forget-key to remove it.",
-                  file=sys.stderr)
-        return token
-
-
-def cmd_devin(args: argparse.Namespace) -> int:
-    if args.forget_key:
-        with contextlib.suppress(FileNotFoundError), credential_directory() as directory:
-            os.unlink("devin-trial.json", dir_fd=directory)
-        print("Removed the saved trial key from this computer.")
-        return 0
-    check_managed_route()
-    if args.private:
-        profile = load_gateway()
-        if not profile or profile.get("provider") != "devin":
-            raise CliError("select a verified Devin gateway in your Fleet connection settings")
-        result = check_gateway(profile)
-        key = result.get("key")
-        provider = result.get("provider", key.get("provider") if isinstance(key, dict) else None)
-        if provider != "devin" or len(profile["slot_ids"]) != 1:
-            raise CliError("the saved connection is not a verified private Devin slot")
-        base, token = profile["base_url"], profile["secret"]
-    else:
-        base, token = DEFAULT_SERVER + "/trial", devin_trial_key()
-    route = "private slot" if args.private else "daily trial"
-    print(f"Devin {route} ready · Opus 5.5 · local tool permissions enabled.", file=sys.stderr)
-    if args.check:
-        return 0
-    claude = prepare_agent("claude", prompt_updates=args.prompt is None)
-    ensure_home()
-    env = dict(os.environ)
-    env.pop("CCFLEET_DEVIN_TRIAL_KEY", None)
-    env.pop("CCFLEET_OPENROUTER_TOKEN", None)
-    native_proxy_exclusions(env, Path.cwd(), [])
-    settings = native_settings(env, base, token, bare=False)
-    model = "claude-opus-5-5"
-    launch = {name: model for name in ("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
-              "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-              "ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_SMALL_FAST_MODEL",
-              "CLAUDE_CODE_SUBAGENT_MODEL")}
-    launch.update(ENABLE_TOOL_SEARCH="false", CLAUDE_CODE_DISABLE_THINKING="1",
-                  CLAUDE_CODE_DISABLE_TERMINAL_TITLE="1")
-    settings["env"].update(launch)
-    env.update(launch)
-    with tempfile.NamedTemporaryFile(dir=home(), mode="w", suffix=".json") as options:
-        json.dump(settings, options)
-        options.flush()
-        command = [claude, "--settings", options.name, "--model", model, "--effort", "max",
-                   "--permission-mode", "default", "--disallowedTools", "WebSearch,WebFetch"]
-        if args.continue_session:
-            command.append("--continue")
-        if args.safe_mode:
-            command.append("--safe-mode")
-        if args.prompt is not None:
-            command.extend(["-p", "--", args.prompt])
-        return subprocess.call(command, env=env)
-
-
 def cmd_openrouter(args: argparse.Namespace) -> int:
     """Launch native Claude against the account-funded Fleet endpoint, without a slot."""
     if args.forget_key:
@@ -3275,7 +3179,7 @@ def add_api_models(settings: dict[str, Any], route: dict[str, Any]) -> None:
                    or row["id"] not in names for row in models)
             or len({row["id"] for row in models}) != len(models)):
         raise CliError("gateway returned an invalid API model catalog")
-    base = "Devin" if route["provider"] == "devin" else "Claude"
+    base = "Legacy provider" if route["provider"] == "devin" else "Claude"
     options = [{"model": "opus", "label": base + " · subscription"}]
     options.extend({"model": row["id"], "label": names[row["id"]] + " · API"}
                    for row in models)
@@ -4603,17 +4507,6 @@ def parser() -> argparse.ArgumentParser:
                        help="explicitly approve ending this computer's old live-folder sessions")
     setup.add_argument("--server", default=os.environ.get("CCFLEET_SERVER", DEFAULT_SERVER),
                        help="server used only when pairing a new computer")
-    devin = sub.add_parser("devin", help="start Claude Code with the Devin daily trial or a private slot",
-                           description="Use a Fleet trial key from https://ccfleet.io/account/devin-trial. "
-                                       "Enter it once at the hidden prompt, or set CCFLEET_DEVIN_TRIAL_KEY "
-                                       "for this run only. Local tools use normal Claude Code approvals.")
-    route = devin.add_mutually_exclusive_group()
-    route.add_argument("--private", action="store_true", help="use your saved Devin gateway instead of the trial")
-    route.add_argument("--forget-key", action="store_true", help="remove the local trial key")
-    devin.add_argument("--check", action="store_true", help="check readiness without sending a prompt")
-    devin.add_argument("-c", "--continue", dest="continue_session", action="store_true", help="continue the last local conversation")
-    devin.add_argument("-p", "--print", dest="prompt", help="send one text prompt and exit")
-    devin.add_argument("--safe-mode", action="store_true", help="disable custom plugins and MCP servers for this session")
     router = sub.add_parser("openrouter", aliases=["openrouter-images"],
                             help="run OpenRouter text-only; use openrouter-images to enable images",
                             description="Missing Claude Code is installed at launch; updates are optional. "
@@ -4638,7 +4531,7 @@ def parser() -> argparse.ArgumentParser:
                               help="save a new key; the previous key stays active until revoked")
             item.add_argument("--slots", nargs="+",
                               help="your owned slot names or IDs in priority order")
-            item.add_argument("--provider", choices=("anthropic", "devin"),
+            item.add_argument("--provider", choices=("anthropic",),
                               help="keep the existing provider, or use Anthropic "
                                    "for a new connection")
             item.add_argument("--routing", choices=("sticky", "priority"), default="sticky",
@@ -4962,8 +4855,6 @@ def main(argv: Optional[list[str]] = None) -> int:
             return cmd_login(args)
         if args.command == "setup":
             return cmd_setup(args)
-        if args.command == "devin":
-            return cmd_devin(args)
         if args.command in ("openrouter", "openrouter-images"):
             return cmd_openrouter(args)
         if args.command == "gateway":

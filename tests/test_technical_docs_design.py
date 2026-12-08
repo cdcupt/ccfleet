@@ -82,12 +82,12 @@ def test_technical_guide_keeps_architecture_evidence_and_sources_visible(languag
                for link in page.links)
     if language == "en":
         for limitation in ("no live second-account switch was exercised",
-                           "Token counting and full API parity are not established",
+                           "Multi-slot behavior used controlled tests",
                            "has not been proven equivalent",
                            "internals not audited"):
             assert limitation in page.text
     else:
-        for limitation in ("尚未实测第二个真实账号", "未审计其内部实现", "不宣称连接指纹相同"):
+        for limitation in ("尚未实测第二个真实账号", "未审计其内部实现", "尚未证明与原版 Claude Code 的 JA3 指纹等价"):
             assert limitation in page.text
 
 

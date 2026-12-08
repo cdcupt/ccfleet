@@ -117,7 +117,7 @@ def test_the_plan_requirement_is_said_where_people_decide():
     overview = render("/docs")
     assert "Pro, Max, Team or Enterprise" in overview
     assert "API keys do not replace" in overview
-    assert "ccfleet sells the machine, not Claude" in overview
+    assert "Your Fleet payment covers slot hosting. A Claude subscription is separate." in overview
     assert "does not provide access to Claude" in render("/docs/terms")
 
 

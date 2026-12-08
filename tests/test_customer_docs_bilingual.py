@@ -149,25 +149,11 @@ def test_command_reference_explains_native_aliases_and_fleet_only_controls_in_bo
         assert phrase in copy.text("zh-Hans")
 
 
-def test_devin_cli_recipe_distinguishes_pairing_authorization_current_slot_and_provider():
-    source = customer_docs.guide(Config())
-    assert "devin-cli" in Document(source).ids
-    recipe = ("ccfleet update\nccfleet list --remote --slot PAIRED_SLOT\n"
-              "ccfleet gateway setup --slot PAIRED_SLOT --slots DEVIN_SLOT --provider devin\n"
-              "ccfleet claude --transport gateway --slot DEVIN_SLOT --model claude-opus-5-5 "
-            "--effort max --new -- --safe-mode")
-    assert recipe in Document(source).pre_codes
+def test_cli_reference_does_not_offer_the_retired_route():
     for language in ("en", "zh"):
-        rendered = bilingual.project_html(source, language, "/docs/guide")
-        assert recipe in Document(rendered).pre_codes
-    copy = LanguageCopy(source)
-    for phrase in ("exactly one verified slot of your own", "does not sign in to Devin",
-                   "new connection defaults to Anthropic", "same saved pairing and server",
-                   "saved pairings, which can contain old names"):
-        assert phrase in copy.text("en")
-    for phrase in ("一个已验证的自有槽位", "不是登录 Devin", "新连接默认 Anthropic",
-                   "同一配对和服务器保留已有服务选择", "可能有旧名称"):
-        assert phrase in copy.text("zh-Hans")
+        rendered = bilingual.project_html(customer_docs._client_tools(), language, "/docs/guide")
+        assert "devin" not in rendered.lower()
+        assert "ccfleet update" in Document(rendered).text
 
 
 def test_gateway_address_and_published_contact_are_escaped_in_both_copies():
@@ -197,7 +183,7 @@ def test_terms_and_prices_do_not_imply_included_claude_or_reveal_raw_markup():
     assert "Pricing is unavailable" in source
     copy = LanguageCopy(source)
     assert "does not provide access to Claude" in copy.text("en")
-    assert "不提供 Claude 或 Devin 订阅或账号" in copy.text("zh-Hans")
+    assert "不提供 Claude 订阅或账号" in copy.text("zh-Hans")
     assert "not backed up" in copy.text("en") and "没有备份" in copy.text("zh-Hans")
 
 
