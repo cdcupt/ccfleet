@@ -17,7 +17,7 @@ from ccfleetd.notify import LogNotifier
 from ccfleetd.store import Store
 
 CURRENT_DOCUMENTS = frozenset({"docs/index.html", "docs/public-gateway.html",
-                               "docs/platform-comparison.html", "docs/devin.html"})
+                               "docs/platform-comparison.html"})
 
 
 @pytest.fixture
@@ -229,18 +229,12 @@ def test_library_routes_project_current_guides_and_preserve_historical_body(libr
 
 
 @pytest.mark.parametrize("language", ["en", "zh"])
-def test_devin_library_aliases_project_one_language_only_on_product(library_server, language):
-    server, broker_only = library_server
-    path = f"/{language}/docs/library/docs/devin.html"
-    status, _, headers, body = request(server, path)
-    if broker_only:
-        assert status == 404
-    else:
-        assert status == 200
-        html_language = "en" if language == "en" else "zh-Hans"
-        assert f'<html lang="{html_language}">'.encode() in body
-        assert (b"docs/devin.html" in body) == (language == "en")
-        assert ("当前中文指南".encode() in body) == (language == "zh")
+def test_retired_guides_are_not_served(library_server, language):
+    server, _ = library_server
+    for name in ("devin", "devin-trial-foundation", "devin-provider-design"):
+        for prefix in ("", "/" + language):
+            status, _, _, body = request(server, f"{prefix}/docs/library/docs/{name}.html")
+            assert status == 404 and b"devin" not in body.lower()
 
 
 @pytest.mark.parametrize("host", ["admin.example.com", "127.0.0.1", "localhost"])

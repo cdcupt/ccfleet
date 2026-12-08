@@ -183,7 +183,7 @@ def test_terms_and_prices_do_not_imply_included_claude_or_reveal_raw_markup():
     assert "Pricing is unavailable" in source
     copy = LanguageCopy(source)
     assert "does not provide access to Claude" in copy.text("en")
-    assert "不提供 Claude 或 Devin 订阅或账号" in copy.text("zh-Hans")
+    assert "不提供 Claude 订阅或账号" in copy.text("zh-Hans")
     assert "not backed up" in copy.text("en") and "没有备份" in copy.text("zh-Hans")
 
 

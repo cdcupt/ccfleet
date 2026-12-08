@@ -157,9 +157,9 @@ def balance_card(balance_cents: int, *, topup_ready: bool = False,
             + '<span class="wallet-plus" aria-hidden="true">+</span>'
             + label("Add credit", "充值", inline=True) + '</a>')
         help_text = ('<p class="wallet-muted" id="wallet-topup-help">'
-            + label("Add credit by card for Fleet slot rentals. Your Claude or Devin "
+            + label("Add credit by card for Fleet slot rentals. Your Claude "
                     "subscription is separate.",
-                    "使用银行卡充值，余额用于租用 Fleet 槽位。Claude 或 Devin 订阅需要另付。",
+                    "使用银行卡充值，余额用于租用 Fleet 槽位。Claude 订阅需要另付。",
                     inline=True) + '</p>')
     else:
         controls = ('<button type="button" disabled aria-describedby="wallet-topup-help">'
@@ -243,9 +243,9 @@ def topup_page(balance_cents: int, *, topup_ready: bool, csrf: str = "",
                     "付款确认后，余额会添加到你的 Fleet 账户。充值不会自动购买或续费槽位。",
                     inline=True) + '</p><p>'
             + label("Fleet credit pays for our slot rentals only. It cannot be transferred "
-                    "or withdrawn. Claude and Devin subscriptions are separate. "
+                    "or withdrawn. Claude subscriptions are separate. "
                     "Alipay is not available.",
-                    "Fleet 余额仅用于支付槽位租金，不能转让或提现。Claude 和 Devin 订阅需要另付。"
+                    "Fleet 余额仅用于支付槽位租金，不能转让或提现。Claude 订阅需要另付。"
                     "暂不支持支付宝。", inline=True) + '</p></div></section>')
 
 

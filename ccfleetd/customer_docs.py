@@ -6,8 +6,7 @@ also shows a masked public usage summary; no machine address or private account
 identity is disclosed. Every button it quotes is the label
 the user site really shows.
 
-Paid private slots use each customer's own provider account. The optional
-Fleet-managed daily Devin trial is a separate explicitly gated route.
+Paid private slots use each customer's own provider account.
 """
 
 from __future__ import annotations
@@ -214,7 +213,7 @@ def _wallet_rental_details() -> str:
         'you confirm that separately. If card top-up is unavailable for your '
         'account, ask the operator for help. Alipay is not available. '
         'Credit cannot be transferred or withdrawn, and does not pay for Claude '
-        'or Devin subscriptions.</p><p>Choose a machine, review its price, then confirm '
+        'subscriptions.</p><p>Choose a machine, review its price, then confirm '
         'the purchase. The shown price is deducted once for one calendar month in UTC, '
         'starting when you buy. To keep using a paid slot, confirm another month yourself. '
         'For a credit purchase, there is no automatic renewal or automatic top-up. '
@@ -232,7 +231,7 @@ def _wallet_rental_details() -> str:
         '返回 Fleet 核对余额；付款确认后才会到账，仅返回页面不会增加余额。'
         '充值不会自动购买或续费槽位，需要另外确认。如果你的账号暂时无法银行卡充值，'
         '请联系运营者。支付宝暂未开通。'
-        '余额不能转让或提现，也不支付 Claude 或 Devin 订阅。</p><p>选择主机、核对价格，'
+        '余额不能转让或提现，也不支付 Claude 订阅。</p><p>选择主机、核对价格，'
         '再确认购买。系统一次扣除所示金额，服务期从购买时起按 UTC 计算一个日历月。'
         '需要继续使用付费槽位时，请自行确认再买一个月。余额购买不会自动续费或自动充值。'
         '新槽位也可能提供独立的<strong>按月付款</strong>选项；需由你明确同意，不使用这笔余额。</p>'
@@ -264,7 +263,7 @@ def _subscription_rental_details(cfg: Config, *, terms: bool = False) -> str:
         'Failed payment '
         'does not add more access. When paid time ends, new connections pause without '
         'automatically deleting files. Before explicitly returning a slot, wait until '
-        'the monthly plan and its paid time have both ended. Your own Claude or Devin subscription '
+        'the monthly plan and its paid time have both ended. Your own Claude subscription '
         'remains separate.</p><p>Only one unfinished monthly checkout can be open at a time. '
         'Open Monthly payments to <strong>Continue checkout</strong> or '
         '<strong>Cancel checkout</strong> before choosing another slot. This does not limit '
@@ -284,7 +283,7 @@ def _subscription_rental_details(cfg: Config, *, terms: bool = False) -> str:
         '付款核查会暂停新连接，但仍可申请取消；核查或取消结果待确认期间，暂停通用 Stripe 管理入口。'
         '付款失败不会增加可用时间；付费期结束后暂停新连接，不会自动删除文件。'
         '如需归还槽位，请等月付计划与已付费服务时间都结束后，再明确确认归还。'
-        '你自己的 Claude 或 Devin 订阅仍需另外准备。</p>'
+        '你自己的 Claude 订阅仍需另外准备。</p>'
         '<p>一次只能有一笔未完成的月付结账。在“月付管理”选择<strong>继续付款</strong>或'
         '<strong>取消这次付款</strong>，再选择其他槽位；已付费的计划数量不受此限制。'
         '未付款的页面只有在 Stripe 确认过期后才会关闭。若已经付款，已付费的月份仍保留，'
@@ -298,7 +297,7 @@ def _rental_pricing_details(wallet_enabled: bool = False) -> str:
         '<p><strong>Alpha pricing.</strong> Each machine has its own monthly USD rate in the '
         '<a href="/slots">public slot catalogue</a>. Alpha pricing passes through recorded '
         'VPS and exit-IP costs, plus a monthly service fee of 10% of resource cost, with a '
-        '$2 minimum per slot. Your Claude or Devin subscription and extra usage are billed '
+        '$2 minimum per slot. Your Claude subscription and extra usage are billed '
         'separately.</p><p>Recorded costs are normalized to a calendar month. '
         'A 30-day cost is multiplied by 365/360; an annual cost is divided by 12. '
         'For a customer quote, round the normalized USD resource cost to cents, half up; '
@@ -308,8 +307,8 @@ def _rental_pricing_details(wallet_enabled: bool = False) -> str:
         'per month. The fee remains $2 through $20 of resource cost.</p>',
         '<p><strong>Alpha 定价。</strong>每台主机的美元月费分别列于'
         '<a href="/slots">公开槽位目录</a>。按已记录的 VPS 与出口 IP 成本计价，'
-        '另收资源成本 10% 的月度服务费，每槽位最低 $2。你自己的 Claude 或 '
-        'Devin 订阅及额外用量另行付费。</p><p>已记录成本统一折算为日历月：30 天成本乘以 '
+        '另收资源成本 10% 的月度服务费，每槽位最低 $2。你自己的 Claude '
+        '订阅及额外用量另行付费。</p><p>已记录成本统一折算为日历月：30 天成本乘以 '
         '365/360，年付成本除以 12。报价先将折算后的美元资源成本四舍五入到美分，再取其 '
         '10% 并将服务费四舍五入到美分，服务费最低 $2，最后将两项显示金额相加。'
         '资源成本 $8.68、$10.83、$22.28 和 $27.44，分别对应月费 $10.68、$12.83、'
@@ -638,14 +637,14 @@ def overview(
                   'slot catalogue</a> lists providers, IP types, availability and monthly '
                   'USD quotes. Alpha pricing adds a service fee of 10% of '
                   'recorded monthly resource cost, with a $2 minimum per slot. Your Claude '
-                  'or Devin subscription and any extra usage are billed separately. Choose a '
+                  'subscription and any extra usage are billed separately. Choose a '
                   'machine at its displayed rate and pay the operator directly; this site '
                   'does not charge automatically or renew automatically.')
         paying_zh = ('<a href="#slot-pricing">槽位与价格</a>展示最多三个实际配置示例。'
                      '<a href="/slots">完整公开槽位目录</a>列出服务商、IP 类型、可用状态'
                      '与美元月费。'
                      'Alpha 定价在已记录的美元月度资源成本上，收取 10% 服务费，'
-                     '每槽位最低 $2。Claude 或 Devin 订阅及额外用量另计。'
+                     '每槽位最低 $2。Claude 订阅及额外用量另计。'
                      '按所示价格选择主机，直接支付给运营者；本站不会自动扣款或自动续费。')
     body = (
         '<section class="hero"><div class="hero-copy"><div class="hero-top">'
@@ -664,13 +663,11 @@ def overview(
         + bi(
             '<p class="lead">Keep using Claude Code on your computer. A <strong>slot</strong> '
             "is your private account environment on a dedicated VPS and dedicated exit IP. Fleet "
-            "sends supported requests through your selected slot to Anthropic, or to "
-            'native Devin when your own slot is verified. Your tools and saved files stay '
-            'local.</p>',
+            "routes supported requests through your selected slot to Anthropic, while your tools "
+            "and saved files stay local.</p>",
             '<p class="lead">继续在自己的电脑使用 Claude Code。<strong>槽位</strong>是在专属 '
             "VPS 与专属出口 IP 上，为你的账号准备的独立环境。Fleet 把支持的请求经由你选定的槽位"
-            '发给 Anthropic；自己的槽位通过验证后，也能选择原生 '
-            'Devin。工具和保存的文件仍在本机。</p>',
+            "发给 Anthropic，工具和保存的文件仍留在本机。</p>",
         )
         + way_in
         + "</div>"
@@ -678,11 +675,10 @@ def overview(
         + '</section><section class="band">'
         + bi("<h2>What you get</h2>", "<h2>你会获得什么</h2>")
         + bi(
-            '<p class="band-lead">One familiar coding tool, with your provider choice saved '
-            'on the website. For private slots, Anthropic is the default; Devin is '
-            'an own-account pilot.</p>',
-            '<p class="band-lead">继续使用熟悉的编程工具，在网页选择模型服务。默认使用 '
-            "Anthropic；Devin 目前为自有账号试点。</p>",
+            '<p class="band-lead">One familiar coding tool on your computer, routed through '
+            "your private slot to Anthropic with your own Claude account.</p>",
+            '<p class="band-lead">在本机继续使用熟悉的编程工具，通过你的私人槽位和自有 '
+            "Claude 账号连接 Anthropic。</p>",
         )
         + '<div class="features"><div class="feature">'
         + ICONS["account"]
@@ -729,27 +725,17 @@ def overview(
             inline=True,
         )
         + "</li>"
-        + '<li>' + bi(
-            'For Devin, your own Devin plan and an operator-enabled, verified slot. '
-            '<a href="/docs/library/docs/devin.html#connect">Devin setup</a> · '
-            '<a href="/docs/library/docs/devin.html#prices">Compare subscription prices</a>.',
-            '使用 Devin 时，需要自己的 Devin 订阅，以及运营者开通并验证的槽位。'
-            '<a href="/docs/library/docs/devin.html#connect">Devin 设置说明</a> · '
-            '<a href="/docs/library/docs/devin.html#prices">订阅价格对比</a>。', inline=True,
-        ) + '</li>'
         + "<li>"
         + bi("A Google account, to sign in here.", "一个 Google 账号，用于登录本站。", inline=True)
         + "</li>"
         + "</ul>"
         + bi(
-            '<p class="callout">For paid private slots, ccfleet sells the machine, not Claude '
-            'or Devin subscriptions. They use only your own provider sign-in; '
-            'your private slot and '
-            'sign-in are never assigned to another customer. The optional daily Devin trial '
-            'is a separate Fleet-managed service, only when Try Devin is offered.</p>',
-            '<p class="callout">付费私人槽位提供托管机器，不包含 Claude 或 Devin 订阅。'
-            '私人槽位只使用你自己的服务登录，不会将你的私人槽位或登录分给其他用户。'
-            '可选的每日 Devin 试用是独立的 Fleet 管理服务，仅在显示「试用 Devin」时提供。</p>',
+            '<p class="callout">Your Fleet payment covers slot hosting. '
+            'A Claude subscription is separate. '
+            "Use your own Claude sign-in on your private slot. Your files and "
+            "sign-in stay separate from other customers.</p>",
+            '<p class="callout">ccfleet 提供托管机器，不包含 Claude 订阅。'
+            "你的私人槽位只使用你自己的 Claude 登录，不会将你的槽位或登录分给其他用户。</p>",
         )
         + '</div><div class="card">'
         + bi("<h2>How to buy</h2>", "<h2>如何开通</h2>")
@@ -825,10 +811,6 @@ def overview(
         + "</span></a></div></section>"
     )
     body += _subscription_rental_details(cfg)
-    if getattr(cfg, "devin_trial_enabled", False) and not getattr(cfg, "broker_only", False):
-        from . import trial_routes
-
-        body = trial_routes.entry(cfg) + body + trial_routes.privacy()
     return _page("/", "about", body, width="", viewer=viewer, canonical="/")
 
 
@@ -1349,7 +1331,7 @@ def guide(
         price_en = ('Each slot has its own provider, IP type and monthly price in the '
                     '<a href="/slots">public slot catalogue</a>. Alpha pricing passes through '
                     'recorded monthly VPS and exit-IP costs, plus a 10% service fee with '
-                    'a $2 minimum per slot, in USD. Your Claude or Devin subscription '
+                    'a $2 minimum per slot, in USD. Your Claude subscription '
                     'and any extra usage are billed separately. Choose the machine at its '
                     'displayed '
                     'rate in <a href="/account/available">Browse available slots</a> '
@@ -1357,7 +1339,7 @@ def guide(
                     'does not charge automatically or renew automatically.')
         price_zh = ('每个槽位的服务商、IP 类型及月费见<a href="/slots">公开槽位目录</a>，'
                     'Alpha 定价按已记录的 VPS 与出口 IP 美元月成本，加 10% 服务费，'
-                    '每槽位最低 $2。Claude 或 Devin 订阅及额外用量另计。'
+                    '每槽位最低 $2。Claude 订阅及额外用量另计。'
                     '在<a href="/account/available">浏览可用槽位</a>按所示价格选择主机，'
                     '并直接向运营者付款；'
                     '本站不会自动扣款或自动续费。')
@@ -1465,20 +1447,6 @@ def guide(
             'Claude 账号登录，把提供的代码复制回来，再点击 <span class="btnlabel">提交代码<'
             '/span>。成功后显示 <span class="pill ok">使用中</span>。</p>',
         )
-        + bi(
-            '<p><strong>Devin:</strong> open the slot’s <a '
-            'href="/docs/library/docs/devin.html#connect">How to connect Devin</a> '
-            'guide. The operator prepares the pilot; you sign in to your own account '
-            'through the official CLI. Once the card says <strong>Devin ready</strong>, '
-            'open <a href="/account#gateway">Connection settings</a> and choose Devin '
-            'and that slot for your connection key. Claude sign-in is not required for '
-            'this route.</p>',
-            '<p><strong>Devin：</strong>打开槽位上的<a '
-            'href="/docs/library/docs/devin.html#connect">如何连接 Devin</a>说明。'
-            '运营者准备试点环境，你通过官方 CLI 登录自己的账号。显示<strong>Devin 已就绪</strong>'
-            '后，在<a href="/account#gateway">连接设置</a>中为连接密钥选择 Devin 和该槽位。'
-            '这条路线不要求登录 Claude 账号。</p>',
-        )
         + "</li>"
         + "<li>"
         + bi(
@@ -1495,17 +1463,6 @@ def guide(
             "新生成的配对码。</p>",
         )
         + "</li></ol>"
-        + bi(
-            '<p>For a Devin-only setup, you can connect original Claude Code directly '
-            'with the website’s Fleet address and connection key. '
-            '<a href="/docs/library/docs/public-gateway.html#keys">Direct Claude Code setup</a> '
-            'does not require pairing through a Claude-signed-in slot. '
-            '<a href="/docs/library/docs/devin.html#prices">Compare subscription prices</a>.</p>',
-            '<p>只使用 Devin 时，也可以用网页提供的 Fleet 地址和连接密钥直接配置原版 Claude Code。'
-            '<a href="/docs/library/docs/public-gateway.html#keys">Claude Code 直接连接说明</a>'
-            '不要求先通过已登录 Claude 的槽位进行配对。'
-            '<a href="/docs/library/docs/devin.html#prices">订阅价格对比</a>。</p>',
-        )
         + bi(
             '<p>Using T3 Code with a private Mac slot on ccfleet.io? '
             '<a href="/docs/library/docs/public-gateway.html#gemini-subscription">'
@@ -1689,10 +1646,6 @@ def guide(
                  + _public_slot_catalogue(wallet_enabled) + _available_slot_browsing(wallet_enabled)
                  + _rental_pricing_details(wallet_enabled) + '</div>')
     body += _subscription_rental_details(cfg)
-    if getattr(cfg, "devin_trial_enabled", False) and not getattr(cfg, "broker_only", False):
-        from . import trial_routes
-
-        body = trial_routes.guide() + body
     return _page("/docs/guide", "getting started", body, viewer=viewer)
 
 
@@ -1711,11 +1664,11 @@ def _diagram_zh(svg: str, namespace: str, text: dict[str, str]) -> str:
     return translated
 
 
-PROVIDER_PICTURE = '''<svg class="diag" viewBox="0 0 360 430" role="img"
+PROVIDER_PICTURE = '''<svg class="diag" viewBox="0 0 360 405" role="img"
 aria-labelledby="provider-title provider-desc" xmlns="http://www.w3.org/2000/svg">
-<title id="provider-title">One client, your provider choice</title>
-<desc id="provider-desc">Local Claude Code sends a request to CC Fleet. Your website setting selects
-Anthropic or native Devin CLI on your own slot.
+<title id="provider-title">Local Claude Code to Anthropic via CC Fleet</title>
+<desc id="provider-desc">Local Claude Code sends a request to CC Fleet, which routes it
+through your selected slot to Anthropic using your own Claude account.
 Tools run on your computer; credentials stay on the slot.</desc>
 <defs><marker id="provider-arrow" viewBox="0 0 10 10" refX="8" refY="5"
 markerWidth="6" markerHeight="6" orient="auto">
@@ -1726,34 +1679,30 @@ markerWidth="6" markerHeight="6" orient="auto">
 <path class="arrow" d="M180 90V125" marker-end="url(#provider-arrow)"/>
 <rect class="side" x="35" y="130" width="290" height="76" rx="12"/>
 <text x="180" y="160" text-anchor="middle">CC Fleet</text>
-<text class="sub" x="180" y="184" text-anchor="middle">Your website provider setting</text>
-<path class="arrow" d="M180 210V246H87V280" marker-end="url(#provider-arrow)"/>
-<path class="arrow" d="M180 246H273V280" marker-end="url(#provider-arrow)"/>
-<text class="sub" x="180" y="265" text-anchor="middle">Your selected own slot</text>
-<rect class="slot" x="6" y="285" width="168" height="82" rx="12"/>
-<text x="90" y="317" text-anchor="middle">Anthropic</text>
-<text class="sub" x="90" y="343" text-anchor="middle">Your Claude account</text>
-<rect class="slot" x="186" y="285" width="168" height="82" rx="12"/>
-<text x="270" y="317" text-anchor="middle">Devin CLI</text>
-<text class="sub" x="270" y="343" text-anchor="middle">Your Devin account</text>
-<text class="sub" x="180" y="397" text-anchor="middle">The reply comes back to your computer</text>
-<text class="sub" x="180" y="419" text-anchor="middle">Provider credentials stay on the slot</text>
+<text class="sub" x="180" y="184" text-anchor="middle">Routes through your selected slot</text>
+<path class="arrow" d="M180 210V245" marker-end="url(#provider-arrow)"/>
+<rect class="slot" x="35" y="250" width="290" height="80" rx="12"/>
+<text x="180" y="282" text-anchor="middle">Anthropic</text>
+<text class="sub" x="180" y="308" text-anchor="middle">Your Claude account on your slot</text>
+<text class="sub" x="180" y="362" text-anchor="middle">The reply comes back to your computer</text>
+<text class="sub" x="180" y="386" text-anchor="middle">Claude credentials stay on the slot</text>
 </svg>'''
 
 PROVIDER_PICTURE_ZH = _diagram_zh(PROVIDER_PICTURE, 'provider', {
-    'One client, your provider choice': '同一个客户端，自选模型服务',
-    'Local Claude Code sends a request to CC Fleet.': '本地 Claude Code 向 Fleet 发出请求。',
-    'Your website setting selects': '网页设置决定使用',
-    'Anthropic or native Devin CLI on your own slot.': '自己槽位上的 Anthropic 或原生 Devin CLI。',
+    'Local Claude Code to Anthropic via CC Fleet': '本地 Claude Code 经由 CC Fleet 连接 Anthropic',
+    'Local Claude Code sends a request to CC Fleet, which routes it': (
+        '本地 Claude Code 向 CC Fleet 发出请求，'
+    ),
+    'through your selected slot to Anthropic using your own Claude account.': (
+        '经由你选定的槽位，使用你自己的 Claude 账号发给 Anthropic。'
+    ),
     'Tools run on your computer; credentials stay on the slot.': '工具在本机执行，凭证留在槽位。',
     'Your Claude Code': '电脑上的 Claude Code',
     'Files and tools on your computer': '文件和工具在你的电脑上',
-    'Your website provider setting': '按网页上的服务商设置转发',
-    'Your selected own slot': '你选定的自有槽位',
-    'Your Claude account': '你自己的 Claude 账号',
-    'Your Devin account': '你自己的 Devin 账号',
+    'Routes through your selected slot': '经由你选定的槽位转发',
+    'Your Claude account on your slot': '槽位上你自己的 Claude 账号',
     'The reply comes back to your computer': '回复返回电脑，工具继续在本机执行',
-    'Provider credentials stay on the slot': '服务商登录凭证留在槽位',
+    'Claude credentials stay on the slot': 'Claude 登录凭证留在槽位',
 })
 
 
@@ -1811,35 +1760,12 @@ def how_it_works(
         + bi(
             '<p>For paid private slots, Fleet checks your connection key and uses '
             'a slot you selected. '
-            "<strong>Anthropic</strong> uses your Claude sign-in. <strong>Devin</strong> "
-            "uses its own native CLI and your Devin sign-in on the slot. The reply and "
+            "It uses your Claude sign-in on the slot. The reply and "
             "tool requests return to Claude Code. Read, Edit and Bash run on your computer "
             "with its permissions. Credentials are not copied to your laptop or the gateway.</p>",
-            '<p>付费私人槽位中，Fleet 验证连接密钥，使用你选定的槽位。<s'
-            'trong>Anthropic</strong> 路线使用'
-            "你的 Claude 登录；<strong>Devin</strong> 路线使用槽位上的原生 Devin CLI 和"
-            "你的 Devin 登录。回复和工具请求返回 Claude Code；Read、Edit、Bash 按本机权限"
+            "<p>付费私人槽位中，Fleet 验证连接密钥，使用你选定的槽位和你的 Claude 登录。"
+            "回复和工具请求返回 Claude Code；Read、Edit、Bash 按本机权限"
             "在电脑执行。服务商凭证不会复制到电脑或网关。</p>",
-        )
-        + bi(
-            '<p>Anthropic is the default. Devin is an operator-enabled own-account pilot: '
-            'look for <strong>Devin ready</strong> on your slot, then open '
-            '<a href="/account#gateway">Connection settings</a>. '
-            '<a href="/docs/library/docs/devin.html#connect">Setup steps</a> · '
-            '<a href="/docs/library/docs/devin.html#prices">Compare plan prices</a>.</p>',
-            '<p>默认使用 Anthropic。Devin 目前是运营者开通的自有账号试点：槽位显示 '
-            '<strong>Devin 已就绪</strong> 后，打开<a href="/account#gateway">连接设置</a>。'
-            '<a href="/docs/library/docs/devin.html#connect">设置步骤</a> · '
-            '<a href="/docs/library/docs/devin.html#prices">订阅价格对比</a>。</p>',
-        )
-        + bi(
-            '<p>New Devin-only users connect with the Fleet address and connection key '
-            'in <a href="/docs/library/docs/public-gateway.html#keys">'
-            'direct Claude Code setup</a>. '
-            'This does not require signing in to Claude or pairing through an Anthropic slot.</p>',
-            '<p>首次只使用 Devin 时，按<a href="/docs/library/docs/public-gateway.html#keys">'
-            'Claude Code 直接连接说明</a>使用 Fleet 地址与连接密钥；无需先登录 Claude，'
-            '也无需通过 Anthropic 槽位配对。</p>',
         )
         + '</div><div class="card">'
         + bi("<h2>Your seat and your account</h2>", "<h2>你的槽位与你的账号</h2>")
@@ -1913,13 +1839,6 @@ def how_it_works(
             '整文件，但这不消除 root 访问能力。完整数据范围与保存时长见<a href="/privacy">'
             "隐私说明</a>。</p>",
         )
-        + bi(
-            '<p>Devin can keep selected context, replies and tool-handoff records on your '
-            'slot. They may remain until it is cleared. This is separate from your local '
-            'Claude Code history. <a href="/privacy">Read the privacy details</a>.</p>',
-            '<p>Devin 可能在槽位保存选定的上下文、回复和工具交接记录，并一直保留到槽位被清理。'
-            '它们与本机 Claude Code 历史分开。<a href="/privacy">查看隐私详情</a>。</p>',
-        )
         + '</div><details class="card doc-disclosure"><summary>' + label(
             'Updates, outages and returning a slot', '更新、故障与归还', inline=True
         ) + '</summary><div class="disclosure-body">'
@@ -1974,11 +1893,9 @@ def how_it_works(
         '<h2>槽位服务商、IP 类型与价格</h2>',
     ) + bi(
         '<p>Your monthly total is the Fleet slot price plus your own provider subscription, '
-        'and any extra provider usage or tax. <a href="/slots">See available slot prices</a> · '
-        '<a href="/docs/library/docs/devin.html#prices">Compare Claude and Devin plans</a>.</p>',
+        'and any extra provider usage or tax. <a href="/slots">See available slot prices</a>.</p>',
         '<p>每月总费用是 Fleet 槽位价格，加你自己的服务商订阅，以及额外用量或税费。'
-        '<a href="/slots">查看槽位价格</a> · '
-        '<a href="/docs/library/docs/devin.html#prices">比较 Claude 与 Devin 套餐</a>。</p>',
+        '<a href="/slots">查看槽位价格</a>。</p>',
     ) + '<details class="doc-disclosure"><summary>' + label(
         'Slot types and price breakdown', '网络类型与费用明细', inline=True
     ) + '</summary><div class="disclosure-body">' + _public_slot_catalogue(
@@ -1993,10 +1910,6 @@ def how_it_works(
         '与上游的 HTTPS 仍通过隧道保持加密。账号页在选择槽位前展示相同的信息。</p>',
     ) + '</div></details></div>'
     body += _subscription_rental_details(cfg)
-    if getattr(cfg, "devin_trial_enabled", False) and not getattr(cfg, "broker_only", False):
-        from . import trial_routes
-
-        body = trial_routes.guide() + body
     return _page("/docs/how-it-works", "how it works", body, width="", viewer=viewer)
 
 
@@ -2016,13 +1929,13 @@ def terms(
         paying = ('Monthly rates are listed separately for each slot in the '
                   '<a href="/slots">public slot catalogue</a>. Alpha pricing adds a service '
                   'fee of 10% of recorded monthly VPS and exit-IP resource cost, with a '
-                  '$2 minimum per slot, in USD. Your Claude or Devin subscription and extra '
+                  '$2 minimum per slot, in USD. Your Claude subscription and extra '
                   'usage are billed separately. Agree the price and paid period directly '
                   'with the operator; claiming a slot does not charge you automatically '
                   'or renew automatically.')
         paying_zh = ('各槽位月费分别列于<a href="/slots">公开槽位目录</a>：'
                      'Alpha 定价在已记录的 VPS 与出口 IP 美元月度资源成本上，加 10% 服务费，'
-                     '每槽位最低 $2。Claude 或 Devin 订阅及额外用量另计。'
+                     '每槽位最低 $2。Claude 订阅及额外用量另计。'
                      '价格及服务有效期直接与运营者约定，领取槽位不会自动扣款或自动续费。')
     if wallet_enabled:
         paying = ('The slot catalogue shows each machine’s monthly USD price. Confirming '
@@ -2064,14 +1977,12 @@ def terms(
             "with a private Linux account and Claude Code installed. You bring your own "
             "provider plan and sign in to it "
             "yourself; ccfleet does not provide access to Claude. CC Fleet is independent "
-            "and is not affiliated with or endorsed by Anthropic or Cognition. Devin is "
-            "a verified own-account pilot, not a bundled or shared subscription.</p>",
+            "and is not affiliated with or endorsed by Anthropic.</p>",
             '<p>付费私人槽位为一人提供专属 VPS 与专属出口 IP，包含独立 '
             'Linux 用户环境，并安装了 Claude '
             'Code。你自行准备服务商订阅并亲自登录；CC Fleet 不提供 C'
-            'laude 或 Devin 订阅或账号。CC '
-            "Fleet 独立运营，与 Anthropic 或 Cognition 没有隶属关系，也未获其背书。Devin "
-            "仅作为通过验证的自有账号试点，不打包或共享订阅。</p>",
+            'laude 订阅或账号。CC '
+            "Fleet 独立运营，与 Anthropic 没有隶属关系，也未获其背书。</p>",
         )
         + '</div><div class="card">'
         + bi("<h2>Your provider account</h2>", "<h2>你的服务商账号</h2>")
@@ -2136,10 +2047,6 @@ def terms(
                  + bi('<h2>Per-machine rental rates</h2>', '<h2>逐台主机的出租价格</h2>')
                  + _rental_pricing_details(wallet_enabled) + '</div>')
     body += _subscription_rental_details(cfg, terms=True)
-    if getattr(cfg, "devin_trial_enabled", False) and not getattr(cfg, "broker_only", False):
-        from . import trial_routes
-
-        body = trial_routes.guide() + body
     return _page("/docs/terms", "terms", body, viewer=viewer)
 
 

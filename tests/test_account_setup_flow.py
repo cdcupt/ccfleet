@@ -221,7 +221,10 @@ def test_unready_Devin_does_not_advertise_ready_launch_commands(setup_context, f
     page = Flow(rendered(c, now=now))
     assert not page.find("details", data_slot_connect="devin")
     assert "ccfleet claude --transport gateway --slot alice-devin" not in rendered(c, now=now)
-    if fault != "no-binding":
+    if fault == "disabled":
+        card = page.find("div", id="slot-devin")[0]
+        assert "Devin" not in page.inside(card, "h2")[0].text
+    elif fault != "no-binding":
         card = page.find("div", id="slot-devin")[0]
         assert "Devin needs a check" in page.inside(card, "h2")[0].text
         assert "Ready to sign in" not in page.inside(card, "h2")[0].text
