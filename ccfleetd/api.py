@@ -142,6 +142,7 @@ def access_log_route(target: Any) -> str:
                 "/account/claim", "/account/outage-emails", "/actions/node/add",
                 "/v1/models", "/v1/messages", "/v1/messages/count_tokens", "/api/cli/gateway",
                 "/api/cli/gateway/options", "/api/cli/gateway/revoke", "/api/gateway/status",
+                gateway.DIAGNOSTIC_PATH,
                 "/account/gateway/create", "/account/gateway/update", "/account/gateway/revoke",
                 "/account/devin-trial", "/account/devin-trial/create",
                 "/account/devin-trial/revoke", "/account/openrouter", "/account/openrouter/create",
@@ -1851,7 +1852,7 @@ def make_handler(ctx: Context) -> type[BaseHTTPRequestHandler]:
                 else:
                     ctx.gateway.handle(self, routed=True)
                 return
-            if path in ("/v1/messages", "/v1/messages/count_tokens"):
+            if path in ("/v1/messages", "/v1/messages/count_tokens", gateway.DIAGNOSTIC_PATH):
                 if not self._product_site() or ctx.cfg.broker_only:
                     gateway.model_error(self, 404, "This endpoint is not available on this host.")
                 else:

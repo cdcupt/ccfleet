@@ -25,9 +25,54 @@ from .gateway_transport import NATIVE_MESSAGE_PATHS, GatewayTransportError, tran
 
 PATHS = wire.PATHS
 RETRY_STATUSES = frozenset({401, 403, 409, 429, 502, 503, 504, 529})
+DIAGNOSTIC_PATH = "/api/gateway/diagnose"
+PROBE_BYTES = 1024 * 1024
+BODY_IDLE_SECONDS = 30
+BODY_TOTAL_SECONDS = 120
 MAX_CACHE = 4096
 AFFINITY_TTL = 24 * 3600
 log = logging.getLogger(__name__)
+
+
+def _read_body(handler, size: int, clock) -> bytes:
+    """Allow progress across idle windows without holding admission indefinitely."""
+    deadline = clock() + BODY_TOTAL_SECONDS
+    data = bytearray()
+    try:
+        while len(data) < size:
+            remaining = deadline - clock()
+            if remaining <= 0:
+                raise TimeoutError
+            handler.connection.settimeout(min(BODY_IDLE_SECONDS, remaining))
+            # read1 makes at most one raw read, so each chunk checks the deadline.
+            chunk = handler.rfile.read1(min(65536, size - len(data)))
+            if not chunk:
+                raise EOFError
+            if clock() >= deadline:
+                raise TimeoutError
+            data.extend(chunk)
+        return bytes(data)
+    finally:
+        # Leave the write side open for a structured timeout response.
+        handler.connection.settimeout(15)
+
+
+def _diagnostic_stream(handler, raw: bytes) -> None:
+    """A fixed upload and two SSE frames. No slot dispatch, echo or model billing."""
+    if raw != b"x" * PROBE_BYTES:
+        model_error(handler, 400, "Expected the synthetic upload probe.")
+        return
+    handler.protocol_version = "HTTP/1.1"
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/event-stream")
+    handler.send_header("Cache-Control", "no-store, no-transform")
+    handler.send_header("Connection", "close")
+    handler.end_headers()
+    handler.wfile.write(b"event: upload\ndata: 1048576\n\n")
+    handler.wfile.flush()
+    time.sleep(0.25)
+    handler.wfile.write(b"event: complete\ndata: ok\n\n")
+    handler.wfile.flush()
 
 
 def check_json_complexity(raw: bytes) -> None:
@@ -513,12 +558,14 @@ class GatewayRuntime:
             model_error(handler, 401, "A valid endpoint API key is required.")
             return
         handler._gateway_native_no_retry = routed or key.get("provider") == gateway_providers.DEVIN
+        diagnostic = not routed and handler.path == DIAGNOSTIC_PATH
         names = [name.lower() for name in handler.headers]
         lengths = handler.headers.get_all("Content-Length", [])
         pins = handler.headers.get_all("X-CCFleet-Slot", [])
         if (len(names) != len(set(names)) or handler.headers.get_all("Transfer-Encoding")
                 or handler.headers.get_all("Origin") or handler.headers.get_all("Expect")
-                or handler.headers.get_all("Content-Encoding") or path not in PATHS
+                or handler.headers.get_all("Content-Encoding")
+                or (not diagnostic and path not in PATHS)
                 or len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit()
                 or len(lengths[0]) > 10 or str(int(lengths[0])) != lengths[0]
                 or len(pins) > 1
@@ -531,6 +578,9 @@ class GatewayRuntime:
         size = int(lengths[0])
         if not 0 < size <= self.cfg.gateway_max_body_bytes:
             model_error(handler, 413, "The model request exceeds the gateway transport limit.")
+            return
+        if diagnostic and size != PROBE_BYTES:
+            model_error(handler, 400, "Unexpected diagnostic upload size.")
             return
         pinned = pins[0] if pins else ""
         if pinned and pinned not in key["slot_ids"]:
@@ -554,15 +604,18 @@ class GatewayRuntime:
             if not still_authorized:
                 model_error(handler, 403, "Endpoint authorization changed.")
                 return
-            handler.connection.settimeout(30)
-            def expire_body():
-                with contextlib.suppress(OSError):
-                    handler.connection.shutdown(socket.SHUT_RDWR)
-            body_timer = threading.Timer(30, expire_body)
-            body_timer.daemon = True
-            body_timer.start()
             try:
-                raw = wire.read_exact(handler.rfile, size)
+                raw = _read_body(handler, size, self.clock)
+            except (OSError, EOFError):
+                # A disconnected peer may no longer accept even the headers.
+                with contextlib.suppress(OSError):
+                    model_error(handler, 408, "The model request body did not arrive.")
+                return
+            if diagnostic:
+                with contextlib.suppress(OSError):
+                    _diagnostic_stream(handler, raw)
+                return
+            try:
                 check_json_complexity(raw)
                 value = wire._json(raw)
                 if not isinstance(value, dict):
@@ -602,15 +655,9 @@ class GatewayRuntime:
             except (ValueError, UnicodeError, RecursionError):
                 model_error(handler, 400, "The model request must be valid JSON.")
                 return
-            except (OSError, EOFError):
-                model_error(handler, 408, "The model request body did not arrive.")
-                return
-            finally:
-                body_timer.cancel()
             # Only the sanitized serialized body is needed during a long stream.
             # Do not retain two additional full-context copies until it finishes.
             del raw
-            handler.connection.settimeout(15)
             if routed:
                 self.openrouter.forward(handler, owner, token, value, headers, size)
             else:
