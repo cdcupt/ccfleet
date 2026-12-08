@@ -83,7 +83,7 @@ def test_main_guide_preserves_account_and_verification_boundaries(language, requ
     text = normalized(section.text)
     assert all(value in text for value in required)
     assert omitted not in text
-    assert "Devin" in text and "T3" in text and "claude --resume" in text
+    assert "Devin" not in text and "T3" in text and "claude --resume" in text
 
 
 @pytest.mark.parametrize("language,heading", [

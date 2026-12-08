@@ -138,14 +138,14 @@ ROWS = (
       "这些工具连接服务商接口。在其中选择 Gemini 并不代表使用 Antigravity 订阅。"),
      (("Aider", "https://aider.chat/docs/llms.html"), ("Continue", "https://docs.continue.dev/customize/models"),
       ("Crush", "https://github.com/charmbracelet/crush"))),
-    ("GitHub Copilot · Windsurf / Devin Desktop",
+    ("GitHub Copilot",
      ("Claude in these products’ own model pickers uses the product’s plan or billing.",
       "在这些产品自带的模型选择器中，Claude 使用对应产品的套餐或计费方式。"),
      ("Their Gemini options also follow the product’s own billing. Check the plan and "
       "model availability for your account.",
       "Gemini 选项也按产品自身规则计费，可用模型取决于你的账号和套餐。"),
      (("GitHub Copilot", "https://docs.github.com/en/copilot/reference/ai-models/supported-models"),
-      ("Devin Desktop", "https://docs.devin.ai/desktop/models"))),
+     )),
     ("Warp",
      ("Run Claude Code interactively in a local Warp terminal with your Claude login. "
       "Warp cloud agents have their own credential settings.",

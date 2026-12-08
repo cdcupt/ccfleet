@@ -28,11 +28,12 @@ API = "/trial/v1/messages"
 log = logging.getLogger(__name__)
 
 # This helper only copies text already visible on the page, never sends a key.
-COPY_COMMAND_JS = r'''(()=>{'use strict';
+_COPY_START = r'''(()=>{'use strict';
 const zh=document.documentElement.lang.toLowerCase().startsWith('zh');
 function selectNode(node){const range=document.createRange();range.selectNodeContents(node);
 const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}
-for(const button of document.querySelectorAll('[data-trial-copy]')){
+'''
+_TRIAL_COPY = r'''for(const button of document.querySelectorAll('[data-trial-copy]')){
 button.hidden=false;button.addEventListener('click',async()=>{
 const key=button.dataset.trialCopy==='key';
 const command=document.querySelector(key?'#trial-key':'#trial-command code');
@@ -45,7 +46,8 @@ feedback.textContent=zh?'已复制。请在自己的电脑终端中粘贴。':
 }catch(error){if(key)command.closest('details').open=true;selectNode(command);
 feedback.textContent=zh?'已选中。请按 Ctrl+C（Mac 上为 ⌘C）复制。':
 'Selected. Press Ctrl+C (⌘C on Mac) to copy.';}});}
-document.querySelectorAll('button[data-copy-code]').forEach(btn=>{
+'''
+_COPY_CODE = r'''document.querySelectorAll('button[data-copy-code]').forEach(btn=>{
 btn.hidden=false;btn.addEventListener('click',async()=>{
 const box=btn.closest('[data-code-box]')||btn.parentElement;
 const code=box&&box.querySelector('pre code');
@@ -58,6 +60,11 @@ setTimeout(()=>{btn.textContent=prev;},1800);
 btn.textContent=zh?'已选中':'Selected';
 setTimeout(()=>{btn.textContent=prev;},2200);}});});
 })();'''
+COPY_COMMAND_JS = _COPY_START + _TRIAL_COPY + _COPY_CODE
+GUIDE_COPY_JS = _COPY_START + _COPY_CODE
+GUIDE_COPY_CSP = "'sha256-" + base64.b64encode(
+    hashlib.sha256(GUIDE_COPY_JS.encode()).digest()
+).decode() + "'"
 COPY_COMMAND_CSP = "'sha256-" + base64.b64encode(
     hashlib.sha256(COPY_COMMAND_JS.encode()).digest()
 ).decode() + "'"

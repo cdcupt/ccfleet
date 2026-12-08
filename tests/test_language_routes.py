@@ -221,15 +221,15 @@ def test_zh_projection_preserves_svg_titles_and_avoids_duplicate_brand_suffix():
         customer_docs.how_it_works(Config()), "zh", "/docs/how-it-works"
     )
     assert "<title>工作原理 · CC Fleet</title>" in how_zh
-    assert '<title id="provider-zh-title">同一个客户端，自选模型服务</title>' in how_zh
+    assert '<title id="provider-zh-title">本地 Claude Code 经由 CC Fleet 连接 Anthropic</title>' in how_zh
 
     sample = (
         '<!doctype html><html lang="en"><head>'
-        '<title data-title-zh="每日 Devin 试用怎样工作 · CC Fleet">How it works</title>'
+        '<title data-title-zh="如何连接 Claude · CC Fleet">How it works</title>'
         "</head><body></body></html>"
     )
-    projected = bilingual.project_html(sample, "zh", "/docs/library/docs/devin-trial-foundation.html")
-    assert "<title>每日 Devin 试用怎样工作 · CC Fleet</title>" in projected
+    projected = bilingual.project_html(sample, "zh", "/docs/library/docs/public-gateway.html")
+    assert "<title>如何连接 Claude · CC Fleet</title>" in projected
     assert "CC Fleet · CC Fleet" not in projected
 
     missing_titles = [

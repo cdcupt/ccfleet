@@ -382,7 +382,7 @@ def test_the_overview_keeps_its_honest_points_with_a_price():
     page = render("/docs", pricing.Price("20", "USD"))
     assert NO_PRICE_OVERVIEW in page
     assert "Alpha — Early Access" in page
-    assert "ccfleet sells the machine, not Claude" in page
+    assert "Your Fleet payment covers slot hosting. A Claude subscription is separate." in page
 
 
 def test_an_unconverted_foreign_legacy_rate_is_not_an_alpha_quote():

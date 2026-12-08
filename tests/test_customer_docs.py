@@ -127,7 +127,7 @@ def test_the_plan_requirement_is_said_where_people_decide():
     assert "This week" in demo and "5-hour session" not in demo
     assert 'class="quota-window quota-week"' in demo and "41%" in demo
     assert "<details" not in demo and "<summary" not in demo
-    assert "ccfleet sells the machine, not Claude" in overview
+    assert "Your Fleet payment covers slot hosting. A Claude subscription is separate." in overview
     assert "does not provide access to Claude" in render("/docs/terms")
 
 

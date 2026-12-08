@@ -27,7 +27,7 @@ footer{border-top:1px solid var(--line);margin-top:42px;padding-top:20px;font-si
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
 @media(max-width:760px){.shell{padding:20px 16px 44px}main{padding:24px 20px;border-radius:14px}.layout{display:block}.contents{position:static;max-height:none;margin:0 0 26px;padding-bottom:20px;border-bottom:1px solid var(--line)}h1{font-size:32px}.doc-nav{gap:10px}.doc-nav>.language-control{margin-inline-start:0}}
 @media print{.doc-nav,.contents,footer{display:none}.layout{display:block}.shell{max-width:none;padding:0}body{background:#fff}main{border:0;padding:0;border-radius:0}pre{white-space:pre-wrap}table{min-width:0}.table-scroll{overflow:visible}a{color:inherit}}
-</style></head><body><div class="shell"><nav class="doc-nav" aria-label="Document library"><a href="index.html">HTML library</a><a href="../README.html">CC Fleet overview</a><a href="https://ccfleet.io/docs/guide">Current user guide</a></nav><p class="eyebrow">CC Fleet reference</p><div class="layout"><aside class="contents"><details open><summary>On this page</summary><nav aria-label="Contents"><ol><li class="level-2"><a href="#gateway-request-bursts">Gateway busy during parallel agent work</a></li><li class="level-2"><a href="#move-the-fleet-platform">Back up, move or recover the Fleet server</a></li><li class="level-2"><a href="#canonical-domain-transition">Move connections to the canonical domain</a></li><li class="level-2"><a href="#naming-machines-and-slots">Naming machines and slots</a></li><li class="level-2"><a href="#public-output-speed">Read public output speed</a></li><li class="level-2"><a href="#add-an-owner">Add an owner</a></li><li class="level-2"><a href="#add-a-shared-machine">Add a shared machine</a></li><li class="level-2"><a href="#native-devin-operator-pilot">Native Devin operator pilot</a></li><li class="level-2"><a href="#slot-providers-pricing-and-egress">Slot providers, pricing and ISP egress</a></li><li class="level-2"><a href="#timers-never-run-after-setup">Timers never run after setup</a></li><li class="level-2"><a href="#credentials_missing-or-token_expired">credentials_missing or token_expired</a></li><li class="level-2"><a href="#token_stale">token_stale</a></li><li class="level-2"><a href="#no_heartbeat">no_heartbeat</a></li><li class="level-2"><a href="#version_mismatch">version_mismatch</a></li><li class="level-2"><a href="#staged-upgrade-of-the-fleet">Staged upgrade of the fleet</a></li><li class="level-2"><a href="#egress_changed">egress_changed</a></li><li class="level-2"><a href="#disk_high">disk_high</a></li><li class="level-2"><a href="#remote_control_down-legacy-owner-nodes-only">remote_control_down (legacy owner nodes only)</a></li><li class="level-2"><a href="#slot_wipe_faileduser">slot_wipe_failed:&lt;user&gt;</a></li><li class="level-2"><a href="#slot_occupieduser">slot_occupied:&lt;user&gt;</a></li><li class="level-2"><a href="#slot_missinguser">slot_missing:&lt;user&gt;</a></li><li class="level-2"><a href="#slot_provision_faileduser">slot_provision_failed:&lt;user&gt;</a></li><li class="level-2"><a href="#quota_high_session-or-quota_high_week">quota_high_session or quota_high_week</a></li><li class="level-2"><a href="#account_elsewhere-or-account_elsewhereuser">account_elsewhere or account_elsewhere:&lt;user&gt;</a></li><li class="level-2"><a href="#account_changeduser">account_changed:&lt;user&gt;</a></li><li class="level-2"><a href="#a-holder-wants-their-slot-on-another-claude-account">A holder wants their slot on another Claude account</a></li><li class="level-2"><a href="#rebuild-a-node">Rebuild a node</a></li><li class="level-2"><a href="#rename-a-machine">Rename a machine</a></li><li class="level-2"><a href="#private-mac-owner-slot">Private Mac owner inference</a></li><li class="level-2"><a href="#count-an-owners-own-node-as-their-slot-legacy">Count an owner&#x27;s own node as their slot (legacy)</a></li><li class="level-2"><a href="#keep-a-machine-for-one-account">Keep a machine for one account</a></li><li class="level-2"><a href="#remove-an-owner">Remove an owner</a></li><li class="level-2"><a href="#rotate-the-admin-token">Rotate the admin token</a></li><li class="level-2"><a href="#quarterly">Quarterly</a></li></ol></nav></details></aside><main><h1 id="runbooks">Runbooks</h1>
+</style></head><body><div class="shell"><nav class="doc-nav" aria-label="Document library"><a href="index.html">HTML library</a><a href="../README.html">CC Fleet overview</a><a href="https://ccfleet.io/docs/guide">Current user guide</a></nav><p class="eyebrow">CC Fleet reference</p><div class="layout"><aside class="contents"><details open><summary>On this page</summary><nav aria-label="Contents"><ol><li class="level-2"><a href="#gateway-request-bursts">Gateway busy during parallel agent work</a></li><li class="level-2"><a href="#move-the-fleet-platform">Back up, move or recover the Fleet server</a></li><li class="level-2"><a href="#canonical-domain-transition">Move connections to the canonical domain</a></li><li class="level-2"><a href="#naming-machines-and-slots">Naming machines and slots</a></li><li class="level-2"><a href="#public-output-speed">Read public output speed</a></li><li class="level-2"><a href="#add-an-owner">Add an owner</a></li><li class="level-2"><a href="#add-a-shared-machine">Add a shared machine</a></li><li class="level-2"><a href="#slot-providers-pricing-and-egress">Slot providers, pricing and ISP egress</a></li><li class="level-2"><a href="#timers-never-run-after-setup">Timers never run after setup</a></li><li class="level-2"><a href="#credentials_missing-or-token_expired">credentials_missing or token_expired</a></li><li class="level-2"><a href="#token_stale">token_stale</a></li><li class="level-2"><a href="#no_heartbeat">no_heartbeat</a></li><li class="level-2"><a href="#version_mismatch">version_mismatch</a></li><li class="level-2"><a href="#staged-upgrade-of-the-fleet">Staged upgrade of the fleet</a></li><li class="level-2"><a href="#egress_changed">egress_changed</a></li><li class="level-2"><a href="#disk_high">disk_high</a></li><li class="level-2"><a href="#remote_control_down-legacy-owner-nodes-only">remote_control_down (legacy owner nodes only)</a></li><li class="level-2"><a href="#slot_wipe_faileduser">slot_wipe_failed:&lt;user&gt;</a></li><li class="level-2"><a href="#slot_occupieduser">slot_occupied:&lt;user&gt;</a></li><li class="level-2"><a href="#slot_missinguser">slot_missing:&lt;user&gt;</a></li><li class="level-2"><a href="#slot_provision_faileduser">slot_provision_failed:&lt;user&gt;</a></li><li class="level-2"><a href="#quota_high_session-or-quota_high_week">quota_high_session or quota_high_week</a></li><li class="level-2"><a href="#account_elsewhere-or-account_elsewhereuser">account_elsewhere or account_elsewhere:&lt;user&gt;</a></li><li class="level-2"><a href="#account_changeduser">account_changed:&lt;user&gt;</a></li><li class="level-2"><a href="#a-holder-wants-their-slot-on-another-claude-account">A holder wants their slot on another Claude account</a></li><li class="level-2"><a href="#rebuild-a-node">Rebuild a node</a></li><li class="level-2"><a href="#rename-a-machine">Rename a machine</a></li><li class="level-2"><a href="#private-mac-owner-slot">Private Mac owner inference</a></li><li class="level-2"><a href="#count-an-owners-own-node-as-their-slot-legacy">Count an owner&#x27;s own node as their slot (legacy)</a></li><li class="level-2"><a href="#keep-a-machine-for-one-account">Keep a machine for one account</a></li><li class="level-2"><a href="#remove-an-owner">Remove an owner</a></li><li class="level-2"><a href="#rotate-the-admin-token">Rotate the admin token</a></li><li class="level-2"><a href="#quarterly">Quarterly</a></li></ol></nav></details></aside><main><h1 id="runbooks">Runbooks</h1>
 <p>Short procedures for the situations the dashboard will put in front of you.
 Commands marked <em>node</em> run as the owner on the node; <em>server</em> runs where
 <code>ccfleetd</code> lives.</p>
@@ -153,7 +153,7 @@ legitimate new activity to force an old baseline comparison.</p>
 <p>Publish the immutable signed manifest before advancing the signed stable channel. Verify every committed bundle digest and preserve all older signed artifacts. The installer’s <code>--next</code> option verifies the fixed signed 0.2.6 manifest and installs a separate <code>ccfleet-next</code> wrapper over its own managed release directory. It does not replace the usual launcher or change pairing, native Claude, shell configuration or active processes. Use the existing connection for the domain trial; pairing or replacing a key is a separate account change. The normal <code>ccfleet update</code> and <code>ccfleet update --rollback</code> commands remain available. Fleet 0.2.7 adds <code>upgrade</code> as an alias, root <code>-v</code>/<code>--version</code>, local <code>-c</code>/<code>-r</code>, and preferred <code>--permission-mode</code> with <code>--mode</code> retained. Existing clients obtain these spellings through <code>ccfleet update</code>; no re-pairing is required. The fixed 0.2.6 trial does not acquire these new aliases merely by installing <code>--next</code>. See the <a href="https://ccfleet.io/docs/guide#command-reference">current command reference</a>.</p>
 <h3 id="slot-inventory">Machine inventory and search</h3>
 <p>A paired user can run <code>ccfleet search</code> to list current assignments or
-<code>ccfleet search devin --json</code> to filter locally. The primary rechecks the
+<code>ccfleet search claude --json</code> to filter locally. The primary rechecks the
 device, account role and ownership on each page. A database admin sees the full slot
 inventory. Revoked or workspace-only tokens cannot read it. The IP is the last public
 egress address reported by that service. A blank field means no usable report or
@@ -163,7 +163,7 @@ private <code>inventory_host_groups</code> entry in <code>settings</code> to a J
 object mapping each display name to an array of stable slot IDs. Use a unique name
 for each group. All members must be assigned to the same holder. Removing the entry
 restores separate display. Grouping never changes claims, billing, routing, or keys.</p>
-<p>For client recovery, <code>ccfleet list --remote</code> fetches current own-slot names; the default list shows saved routing and pairings. A working paired slot can authorize <code>gateway setup --provider devin</code> for exactly one verified own slot. Use the <a href="https://ccfleet.io/docs/guide#devin-cli">CLI provider-selection recipe</a>; native runtime preparation and account verification still come first.</p>
+<p>For client recovery, <code>ccfleet list --remote</code> fetches current own-slot names; the default list shows saved routing and pairings.</p>
 <p>For an existing shared machine, inspect the effective service configuration before changing its reporting URL. The agent loads <code>/etc/ccfleet/agent.env</code>, then lets process environment override it. Require the expected enabled machine identity, an idle one-shot service and its existing state lock, a private root-owned file and no URL override. Back up the exact file privately and atomically replace only the literal <code>CCFLEET_URL</code> value. Preserve token and all other bytes, owner and permissions. Let the next ordinary timer run load the new URL; do not restart active sign-ins, provisioning, native sessions or broker connections. Verify a fresh successful heartbeat and the effective canonical URL. Leave disabled machines and loopback/tunnel configurations alone.</p>
 <h2 id="naming-machines-and-slots">Naming machines and slots</h2>
 <p><strong>Use one visible slot-name convention.</strong> Available and claimed slots
@@ -360,153 +360,6 @@ account if the token is no longer used anywhere.</p>
 <p>These steps are deliberately mechanical. An operator can put exactly them in a
 private script that takes an address and a name, reads the root password once
 from a prompt, and re-runs safely, so the next machine is one command.</p>
-<h2 id="native-devin-operator-pilot">Native Devin operator pilot</h2>
-<p><strong>Reviewed October 18, 2026; operator-enabled pilot.</strong> The account page
-offers Devin only after the holder's own slot is verified; Anthropic remains the
-default. The private four-step
-Read/Edit/Bash fixture passed three tests and returned its answer. Seven finalized
-provider requests were verified as Opus 5.5 Max. This is private pilot evidence;
-public Fleet endpoint checks must be recorded separately. Verify that
-path separately before expanding the pilot.
-See the <a href="devin.html">short Devin explanation and route diagram</a>.</p>
-<p>The route is local official Claude Code → the same Fleet Messages API → native
-Devin CLI on the holder's assigned slot. The website provider setting preserves
-the endpoint and key token. An internal stdio MCP bridge exposes the exact
-caller-declared tool catalogue. A genuine tool call returns to Claude Code for
-local permission checks and execution; the bridge never executes Read, Edit or
-Bash on the node. Each explicit Messages continuation starts a fresh native
-session with the complete supported visible history, including prior tool results.</p>
-<p><strong>Compatibility contract:</strong> <code>native-agent-v1</code> passes visible
-system instructions and history as labeled context. Native harness authority
-still applies. Unsupported images, documents, historical thinking/signatures,
-server tools and unsupported request controls reject before launch.
-<code>/v1/messages/count_tokens</code> returns <code>501</code>.
-<code>max_tokens</code> is passed as context, not an enforced output or spending cap.
-Replies are buffered
-before Messages/SSE delivery. Missing usage stays unknown; observed token counts,
-finalized provider records and quota changes are not a billing total or guarantee.</p>
-<ol>
-<li><strong>Keep activation explicit.</strong> The server requires
-<code>CCFLEET_GATEWAY_DEVIN_ENABLED</code> and the exact approved
-<code>CCFLEET_GATEWAY_DEVIN_NATIVE_VERSION</code>,
-<code>CCFLEET_GATEWAY_DEVIN_ADAPTER_REVISION</code> and
-<code>CCFLEET_GATEWAY_DEVIN_MODEL_MAP_DIGEST</code>. The existing gateway/service
-SSH-key controls remain required. Defaults and installers do not enable Devin,
-create provider accounts or supply credentials. Allow only an explicitly approved
-own-account, one-node slot; no operator account pool or shared subscription.</li>
-<li><strong>Register root-owned policy on the node.</strong> Under
-<code>/etc/ccfleet/devin/&lt;slot-user&gt;/</code>, <code>profile.json</code> has exact
-fields <code>version</code> (1), <code>enabled</code> (true),
-<code>config_path</code>/<code>config_sha256</code> for <code>metadata.json</code>,
-<code>template_path</code>/<code>template_sha256</code> for <code>template.json</code>,
-<code>verifier_user</code>, and <code>source_profile_path</code>/<code>source_profile_sha256</code>.
-Keep root ownership and non-writable ancestry; give the intended verifier only
-the read/traverse access it needs. The template uses the real slot UID/HOME;
-metadata uses the separate verifier UID/HOME. Both bind the same current owner
-and rental claim, approved native executable SHA, adapter SHA and canonical model
-map. Derive the model digest from <code>model_uid</code>, sorted
-<code>request_models</code> and sorted <code>verified_models</code>.
-The <code>NativeConfig</code> manifest pins the adapter, ACP controller, MCP helper,
-tool codec, relay, inference policy, egress module, package source, Python/native
-executables and native configuration. Preserve its native-tool denials and exact
-MCP hook. Native settings must include the integer <code>version: 1</code> before
-pinning: an unversioned file can be migrated and rewritten by native startup,
-invalidating its digest. Verify a model-free startup leaves the pins unchanged
-before authorizing a prompt; never accept changed slot bytes automatically.</li>
-<li><strong>Preserve the chosen network exit.</strong> Native inference and metadata
-receive only the protected node proxy environment. Incomplete proxy configuration
-rejects before launch. On a proxy-routed node, include the dedicated verifier's
-actual UID in persistent IPv4 and IPv6 egress enforcement; ordinary-slot UID
-ranges do not cover system verifier UIDs. Verify the exit and direct-network
-denial before registering readiness. Upstream credentials remain root-only.</li>
-<li><strong>Verify identity outside the holder's UID.</strong> A dedicated
-<code>ccfleet-devin-v*</code> verifier must have a different unprivileged UID,
-non-root GID, a nologin/false shell and no privileged or slot groups. It must run
-no customer processes. Holder-owned slot JSON or same-UID stdout cannot attest
-readiness. Root snapshots only the fixed native credential file, without following
-links, into the verifier's private HOME as an exclusive <code>0600</code> file.
-The collector creates a fresh credential-only HOME and runs the pinned
-<code>auth status</code> and <code>models list --format json</code> commands.
-It verifies the stable provider User ID under the trusted API origin and the
-selected model in the live catalogue. No inference is needed for this check.</li>
-<li><strong>Pin the source of that proof.</strong> The root source profile records
-<code>metadata_profile=native-auth-status-fresh-home-v1</code>, native version/SHA,
-trusted API origin, collector SHA, adapter revision, model-map digest, capability
-evidence, <code>live_subject_source_verified</code> and the reviewed proof digest.
-The private <code>devin_account.py --collect-profile</code> pipe accepts only the
-root registration, runtime and binding. Root compares its private credential
-digest with the snapshot and rechecks the original slot bytes afterwards.
-Remove the snapshot only after confirmed cleanup; uncertain cleanup leaves it
-quarantined and verification denied. Raw credentials, user IDs and emails stay
-on the node. The credential hash detects changes; it is never account identity.</li>
-<li><strong>Publish only bounded, current authority.</strong>
-<code>devin_provision.py</code> produces the eight-field public report:
-<code>account_fp</code>, <code>identity_verified</code>, <code>bridge_contract</code>,
-<code>capabilities</code>, <code>native_version</code>, <code>adapter_revision</code>,
-<code>model_map_digest</code>, <code>observed_at</code>. The authenticated root
-machine reports it for the current claim; it does not set Claude
-<code>logged_in</code>. Private proof is cached for at most 240 seconds, with
-credential/profile checks on fast polls. Current server key and owner/claim/provider
-generations produce root-owned <code>0640</code> per-key config/grant files named
-by SHA-256 of the key ID. Grants also bind the stable account fingerprint,
-runtime, config SHA, private credential change guard and observation time.</li>
-<li><strong>Validate the route before offering it.</strong> The fixed service
-command <code>ccfleet-devin-gateway-v1</code> enters
-<code>devin_relay.py --gateway-protocol-v1</code> with isolated Python.
-Its status check is model-free admission from a fresh root grant, at most
-300 seconds old. <code>devin_native.py</code> still requires an actual owned MCP
-initialize/initialized handshake before any prompt. Default CLI plan modes are
-inert. After metadata, test the unchanged local Claude Code client through the
-public endpoint, full history, local tool loop, cancellation and revoked access
-under an explicit pilot budget. A healthy website, metadata success or private
-fixture alone does not establish this public path.</li>
-</ol>
-<p><strong>Revoke and recover:</strong> remove/disable the root registration or
-grant when the claim, owner, key generation, runtime, login or credential changes.
-The root reconciler revokes stale authority before replacement, including when
-the next heartbeat fails. Missing, expired or mismatched grants deny inference;
-there is no provider fallback or automatic replay after an uncertain attempt.
-Confirm child cleanup, repair the root policy, then acquire fresh native metadata.
-Never restore old credentials or mark a holder-supplied report verified to force
-readiness. Keep private proof and accounting out of public status and support logs.</p>
-<p>Each owner uses their own account on one node. Devin Pro/Max are single-user
-plans with quotas. Resale or a bundled subscription requires Cognition's written
-permission; that approval is pending and no Devin package is for sale.
-Recheck <a href="https://docs.devin.ai/admin/billing/self-serve">official plan details</a>
-and <a href="https://cognition.com/legal/acceptable-use-policy">usage restrictions</a>
-before commercial activation.</p>
-<h2 id="native-metadata-maintenance">Upgrade native metadata without changing account ownership</h2>
-<p>Use three separate steps. First install only the allowlisted failure-code
-diagnostics in <code>machine.py</code> and <code>devin_provision.py</code>. These
-files do not change the registered adapter or collector fingerprint. Keep the
-existing native profile, credentials, proxy rules, claims, grants and expected
-server runtime unchanged. Wait for a natural idle machine lock; do not stop a
-user session or retry an uncertain install.</p>
-<p>The smaller performance update changes only <code>devin_account.py</code>. It
-removes a duplicate full config validation after the immediate caller has
-already validated it. The public model-digest method still validates, and every
-authorization callback still validates. The adapter SHA, native version and
-model-map digest stay unchanged. The collector SHA does change: register its
-exact reviewed SHA in a new root source profile and update that profile's exact
-registration digest. Preserve all identity, claim, model, containment, native
-executable and credential fields. Expired or mismatched cached proof and grants
-must remain denied until the ordinary collector obtains fresh evidence; never
-edit an old observation or bypass revocation to keep the slot green.</p>
-<p>Changing <code>devin_native.py</code> also changes the adapter revision. That
-is a separate coordinated runtime upgrade: template and metadata adapter pins,
-source-profile pins, root registration and every active server runtime
-expectation must agree. The store legitimately increments binding/key
-generations when this public runtime changes. An unchanged-runtime deployment
-guard cannot authorize it. Preserve the original closed financial/authority
-baseline and complete lineage; require an explicit old-to-new runtime transition
-record and checks for the same independently verified account and claim. Do not
-create a new baseline or replay an old grant. Acquire fresh metadata naturally
-and use the normal reconciler to issue current per-key grants.</p>
-<p>No step logs credentials, provider text, account subjects or prompts. Retain
-only reviewed static failure codes and private source/install evidence. A code
-or fixture result is not proof that a live metadata timeout is fixed. Compare
-real timing only after the guarded install and observe normal metadata cycles;
-no inference, new login, new provider account or forced session is required.</p>
 <h2 id="usd-slot-service-credit">USD slot service credit</h2>
 <p><code>CCFLEET_USD_SLOT_CREDIT_ENABLED</code> defaults to off. Enable this mode only after its server release and database-clone checks have passed. It changes new customer acquisition from a slot-count allowance to a confirmed monthly purchase using internal USD service credit. It does not convert old manual payments, charge existing holders, or turn a provider subscription into a shared plan.</p>
 <ol><li>Sign in to the admin console with a real administrator account. A configured admin token has no named database actor and cannot issue credit.</li>
@@ -565,13 +418,13 @@ price. A legacy global selling price alone must not be published as an Alpha quo
 A Fleet-credit purchase pays once for one calendar UTC month; each renewal needs another confirmation.
 The optional <strong>Pay monthly</strong> card plan starts only after explicit agreement and the first
 Stripe payment. Each slot has its own plan and renews independently until canceled. Existing slots,
-balances and prepaid time are not enrolled or converted automatically. Your own Claude or Devin
+balances and prepaid time are not enrolled or converted automatically. Your own Claude
 subscription, or Anthropic API usage, is paid separately.</p></div>
 <div class="copy-zh" lang="zh-Hans"><p>用户自行选择 Fleet 槽位的付费方式。
 使用 Fleet 余额时，一次只购买按 UTC 计算的一个日历月，每次续费都需另外确认。
 可选的<strong>按月付款</strong>银行卡计划，只有用户明确同意并在 Stripe 完成首笔付款后才会开通。
 每个槽位独立续费，直到取消；已有槽位、余额和预付费时间不会自动加入或转换。
-用户自己的 Claude 或 Devin 订阅，以及 Anthropic API 用量，均需另行付费。</p></div></div>
+用户自己的 Claude 订阅，以及 Anthropic API 用量，均需另行付费。</p></div></div>
 <div class="bi"><div class="copy-en" lang="en"><p><strong>Alpha — Early Access.</strong> The service is still being tested and has not launched
 commercially. The operator's personal trial of one residential slot is encouraging, but reliability
 across providers, configurations and multiple users remains unverified. Alpha pricing is introductory
@@ -1030,7 +883,7 @@ node and upgrade in stages.</p>
 <p>Integration references include the <a href="https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration">OpenRouter Claude Code guide</a>, <a href="https://github.com/maxgfr/claude-code-switch">community provider switcher</a>, <a href="https://code.claude.com/docs/en/llm-gateway">Anthropic’s gateway support scope</a> and <a href="https://openrouter.ai/docs/api/api-reference/generations/get-generation">generation receipts</a>.</p>
 </section>
 <section id="api-model-enrollment"><h2>Enroll a slot-bound API model</h2>
-<p>This opt-in feature needs the updated gateway, node scripts and laptop launcher. Use a single-slot Fleet connection whose default provider is Claude or Devin. For a private Mac, open <a href="/account/gemini">Set up Gemini</a> in the signed-in slot card. The owner can request a one-time MacBook pairing code or select an existing computer. The browser encrypts the API key and the mini stores it in its login Keychain. The API slot may be another provisioned slot held by the same owner. Verify the upstream scope in the provider console before reserving it. Use the OpenAI organization ID for GPT and the Google Cloud project number that owns the Gemini API key. Fleet enforces uniqueness using that operator-verified scope and separately pins the specific credential. An API key alone cannot establish account identity.</p>
+<p>This opt-in feature needs the updated gateway, node scripts and laptop launcher. Use a single-slot Fleet connection whose default provider is Claude. For a private Mac, open <a href="/account/gemini">Set up Gemini</a> in the signed-in slot card. The owner can request a one-time MacBook pairing code or select an existing computer. The browser encrypts the API key and the mini stores it in its login Keychain. The API slot may be another provisioned slot held by the same owner. Verify the upstream scope in the provider console before reserving it. Use the OpenAI organization ID for GPT and the Google Cloud project number that owns the Gemini API key. Fleet enforces uniqueness using that operator-verified scope and separately pins the specific credential. An API key alone cannot establish account identity.</p>
 <ol><li>On the controller, reserve the scope before entering the provider key anywhere. Substitute the existing connection ID, slot ID, verified scope and an available model. Keep the resulting reservation JSON for the slot. For Gemini use <code>gemini</code> as the provider.</li></ol>
 <pre><code>ccfleetd api-model reserve KEY_ID SLOT_ID openai ORG_ID MODEL_ID &gt; reservation.json</code></pre>
 <ol start="2"><li>On the assigned node, install the adapter once into a root-owned virtual environment beside the slot entry script. Use Python 3.12 and the requirements from the same Fleet revision. On nodes with a managed egress proxy, authorize <code>api.openai.com</code> or <code>generativelanguage.googleapis.com</code> as appropriate. The existing local inference policy must allow the slot.</li></ol>

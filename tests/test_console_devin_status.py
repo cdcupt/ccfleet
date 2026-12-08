@@ -98,6 +98,7 @@ def test_unverified_or_wrong_rental_never_has_a_green_Devin_label(setup_context,
     elif fault == "gateway-disabled":
         c.cfg = replace(c.cfg, gateway_enabled=False)
     elif fault == "Devin-disabled":
+        warning = False
         c.cfg = replace(c.cfg, gateway_devin_enabled=False)
     elif fault == "node-disabled":
         c.store.set_enabled("machine-2", False)

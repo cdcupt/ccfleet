@@ -22,6 +22,8 @@ _HELD = {slotstates.CLAIMING, slotstates.CLAIMED, slotstates.ACTIVE}
 def native_state(store: Any, cfg: Any, account: Mapping[str, Any],
                  slot: Mapping[str, Any], *, now: Optional[float] = None) -> Optional[str]:
     """Return a public-safe state; foreign, owner-node and released slots hide it."""
+    if getattr(cfg, "gateway_devin_enabled", False) is not True:
+        return None
     owner = account.get("id")
     if (not isinstance(owner, str) or not owner or slot.get("held_by") != owner
             or slot.get("kind") != slotstates.MACHINE_SLOT or slot.get("state") not in _HELD
