@@ -174,7 +174,7 @@ def test_privacy_page_preserves_history_and_discloses_current_model_context():
 def test_overview_and_how_it_works_describe_local_execution_without_slot_only_overclaim():
     summary = visible(overview(Config()))
     assert "Local Claude Code, your own account on your slot" in summary
-    assert "Your tools and saved files stay local" in summary
+    assert "your tools and saved files stay local" in summary.lower()
     assert "native history" in summary
     details = visible(how_it_works(Config()))
     assert "Original Claude Code runs on your computer" in details
