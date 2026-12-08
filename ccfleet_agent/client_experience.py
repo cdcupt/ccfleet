@@ -1991,3 +1991,124 @@ def connection_diagnostic(args, client):
     if interrupted:
         return 130
     return int(any(s["states"].get("ready", 0) != args.samples for s in summary.values()))
+
+
+def _diagnosis(report):
+    """Return only local, fixed advice. A passing sample cannot explain a past failure."""
+    findings = []
+    checks = report.get("local", {}).get("checks", [])
+    for check in checks:
+        if check["state"] != "pass" and check["code"] != "gateway_unavailable":
+            findings.append(check["advice"])
+    for sample in report["samples"]:
+        public = sample["public_https"]
+        state = public["state"]
+        if state in ("dns_failed", "proxy_dns_failed"):
+            findings.append("Name resolution failed. Check your DNS and proxy settings.")
+        elif state in ("tls_failed", "certificate_failed", "certificate_store_failed"):
+            findings.append("TLS verification failed. Check your clock and certificate trust.")
+        elif state == "curl_unavailable":
+            findings.append("Install curl to check public HTTPS timing.")
+        elif state != "ready":
+            findings.append("Public HTTPS failed. Check your network and the Fleet status page.")
+        elif sample["configured_route"]["state"] != "ready":
+            findings.append("HTTPS worked but route readiness failed. Check your slot and pairing.")
+    for probe in report["uploads"]:
+        if probe["state"] == "ready":
+            continue
+        status = probe.get("http_status")
+        if status in (401, 403):
+            findings.append("The gateway rejected access. Check your endpoint and selected slot.")
+        elif status == 404:
+            findings.append("The gateway lacks the diagnostic endpoint. Check its server version.")
+        elif status in (429, 503):
+            findings.append("The gateway reported limited capacity. Retry the diagnostic later.")
+        elif status == 408:
+            findings.append("The gateway timed out reading the upload. Check upstream bandwidth.")
+        elif probe["stage"] == "stream":
+            findings.append("The test stream was incomplete or invalid. Check proxy buffering "
+                            "and connection drops.")
+        elif probe["stage"] == "route":
+            findings.append("The configured gateway could not be verified. Check ccfleet status.")
+        elif probe["paced"] and report["uploads"][0]["state"] == "ready":
+            findings.append("The short upload passed but the long upload failed. Check gateway "
+                            "and proxy timeouts, especially near 30 seconds.")
+        else:
+            findings.append("The upload or its reply failed. Check the network and gateway logs "
+                            "at the UTC time in the report.")
+    if report.get("interrupted"):
+        findings.append("Interrupted. Run ccfleet diagnose again for the remaining checks.")
+    return list(dict.fromkeys(findings))
+
+
+def diagnose(args, client, version, callbacks, upload, root):
+    """Combine existing redacted checks with an authenticated synthetic transport test."""
+    stream = sys.stderr if args.json else sys.stdout
+
+    def say(message):
+        print(message, file=stream, flush=True)
+
+    if args.export:
+        destination = Path(args.export).expanduser()
+    else:
+        folder = root / "diagnostics"
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        destination = folder / f"ccfleet-diagnose-{stamp}.json"
+    if destination.exists() or destination.is_symlink():
+        raise ExperienceError("choose a new report filename; existing files are never replaced")
+    report = {"schema": 1, "scope": "ccfleet_diagnose", "client_version": version,
+              "started_utc": utc_now(), "model_requests": 0, "samples": [], "uploads": [],
+              "selection": "explicit_slot" if args.slot else "client_default",
+              "quick": args.quick, "interrupted": False}
+    say(f"CCFleet {version} · Checking local Claude and your selected route. No model calls.")
+    try:
+        local = safe_report(doctor(callbacks, slot=args.slot))
+        report["local"] = local
+        say(render_report(local))
+        for index in range(3):
+            public = timed(public_probe)
+            route = timed(route_probe, client, args.slot)
+            report["samples"].append({"public_https": public, "configured_route": route})
+            say(f"{index+1}/3  {public['at_utc']}  HTTPS {public['state']} "
+                f"({public['elapsed_ms']} ms)  Route {route['state']} ({route['elapsed_ms']} ms)")
+            if index < 2:
+                time.sleep(1)
+        if local.get("transport") == "gateway":
+            for paced in ([False] if args.quick else [False, True]):
+                label = "32-second paced upload" if paced else "Standard upload"
+                say(f"{label} · Sending 1 MiB of synthetic data and checking two stream events…")
+                probe = timed(upload, args.slot, paced)
+                report["uploads"].append(probe)
+                status = f" HTTP {probe['http_status']}" if "http_status" in probe else ""
+                say(f"{probe['at_utc']}  {probe['stage']}  {probe['state']}{status} "
+                    f"({probe['elapsed_ms']} ms)")
+                if probe["state"] != "ready":
+                    break
+        else:
+            say("Gateway upload and streaming checks skipped for this non-gateway route.")
+    except KeyboardInterrupt:
+        report["interrupted"] = True
+    report["finished_utc"] = utc_now()
+    report["findings"] = _diagnosis(report)
+    local = report.get("local", {})
+    report["ok"] = (not report["interrupted"] and local.get("ok") is True
+                    and len(report["samples"]) == 3
+                    and all(row[k]["state"] == "ready" for row in report["samples"]
+                            for k in ("public_https", "configured_route"))
+                    and all(row["state"] == "ready" for row in report["uploads"]))
+    if not report["ok"] and not report["findings"]:
+        report["findings"].append("Check the failed local or route checks above and run again.")
+    say("All attempted checks passed." if report["ok"] else "Some checks failed or did not finish.")
+    for finding in report["findings"]:
+        say("• " + finding)
+    say("These checks cover this window only. They do not test model generation.")
+    try:
+        write_report(report, destination)
+    except OSError:
+        print("Could not save the report. Use --export with a new writable path.", file=sys.stderr)
+        return 2
+    say(f"Private report saved to {destination}. Review before sharing. Nothing was submitted.")
+    if args.json:
+        print(json.dumps(report, allow_nan=False, sort_keys=True))
+    return 130 if report["interrupted"] else int(not report["ok"])

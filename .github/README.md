@@ -51,6 +51,7 @@ original Claude Code on your computer (local files, tools, history)
 | `ccfleet list --remote` | Fetch current own-slot names from the server (`ccfleet list` shows saved pairings) |
 | `ccfleet sessions` | Browse native local session history |
 | `ccfleet jobs start --prompt "..."` | Run a supervised local print-mode background job (`list`, `status`, `logs`, `stop`) |
+| `ccfleet diagnose` | Check Claude setup, route readiness, synthetic uploads and streaming. Save a private report with next steps |
 | `ccfleet status --json` / `ccfleet doctor --privacy` | Check reported slot health and run privacy-safe diagnostics |
 | `ccfleet update` / `ccfleet update --rollback` | Install or roll back verified signed CLI releases (`ccfleet -v` shows version) |
 

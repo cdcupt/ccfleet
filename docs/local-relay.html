@@ -265,6 +265,24 @@ repair settings, re-pair or erase history. A support export creates only the new
 local file explicitly requested; it is not uploaded and excludes prompt/file
 content, local paths, credentials and account email. Review it before sharing it.
 An existing output file is not overwritten.</p>
+<h3 id="full-diagnosis">Diagnose Claude and the gateway with one command</h3>
+<pre><code>ccfleet diagnose</code></pre>
+<p>Use client 0.2.44 or later on the computer running Claude Code. Run
+<code>ccfleet update</code> if the command is unavailable. If you started Claude
+with a slot override, use the same <code>--slot NAME</code> here.</p>
+<p>The command checks the local Claude executable, version and settings, then samples
+public HTTPS and the configured route three times. On a gateway route it sends 1 MiB
+of synthetic data and verifies two server-sent events. If that passes it sends another
+1 MiB over 32 seconds to expose upload deadlines. A failure only on the longer test
+can indicate a gateway or proxy timeout. The bridge skips these HTTP upload tests.
+Use <code>--quick</code> to skip the paced test.</p>
+<p>The gateway probe uses your saved endpoint authorization. No prompt, project file,
+conversation or model request is sent. A successful test cannot rule out an earlier
+interruption or a provider failure. The command saves a private JSON report under
+<code>diagnostics/</code> in the Fleet configuration directory. Use <code>--export FILE</code>
+to choose a new path or <code>--json</code> for machine-readable output. Review the
+report before sharing it. Ctrl-C saves partial results. Exit codes are 0 for passing
+checks, 1 for a failed check, 2 for input or report errors, and 130 for interruption.</p>
 <h3 id="sample-an-intermittent-connection">Sample an intermittent Claude connection</h3>
 <p>On the affected computer, run this while the symptom is happening:</p>
 <pre><code>ccfleet doctor --connection</code></pre>

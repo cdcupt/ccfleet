@@ -18,6 +18,7 @@ import difflib
 import fcntl
 import getpass
 import hashlib
+import http.client
 import importlib.util
 import json
 import os
@@ -47,7 +48,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 DEFAULT_SERVER = "https://ccfleet.io"
-CLIENT_VERSION = "0.2.43"
+CLIENT_VERSION = "0.2.44"
 RELEASE_PUBLIC_KEY = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJAfp/o543ltpXhS4vumv2mParGmmLV8mQ42xW9usGhn"
 )
@@ -66,7 +67,7 @@ PROJECT_FILES_SHA256 = "0cf5858d4df78fc8c313f5094b3b0e6d1b994f7ed32d0dc4fb7fb4cc
 LIVE_FILES_SHA256 = "95370599f8da87ddb3b666cba7b243104eba1aecf8c1bd3e212b505a2951ea3f"
 LIVE_CLIENT_SHA256 = "aef11ce63810e11fc3c62afc55184f24206998c439abc26b1eed3cde45b0257e"
 INFERENCE_CLIENT_SHA256 = "8ee72d4c67dcb6098c585d472b10409842c9728007694312e7df44fc033c2f2a"
-CLIENT_EXPERIENCE_SHA256 = "aacc019ffb3b8cdc7a62d2e2b11c4806ae7d9b1ef42240143a123a8fd3ae8413"
+CLIENT_EXPERIENCE_SHA256 = "3a7320c4f15f8c3176d4c343ab94cac61094814eb5281d4d635864332f1c5c6a"
 LOCAL_JOBS_SHA256 = "a00588580834ad6e539210b8a8e149dcb26935493403f06a76a43af8945bee81"
 CLIENT_RELEASE_SHA256 = "506918f1aa924701eefd797b3d14fee742735b71123f341413d70dff2fcdcc76"
 SETUP_WAIT_SECONDS = 180
@@ -1862,8 +1863,64 @@ def cmd_start(args: argparse.Namespace) -> int:
                          slot=args.slot, preferences=preferences, options=values)
 
 
+def diagnostic_upload(slot: str, paced: bool) -> dict[str, Any]:
+    """Use only the authorized route and a fixed no-inference endpoint."""
+    result = {"state": "route_unavailable", "stage": "route", "paced": paced}
+    try:
+        route = local_route(load_config(), slot, require_ready=False, check_bridge=False)
+        profile = route["gateway"]
+        if profile is None:
+            return {**result, "state": "bridge"}
+        size = 1024 * 1024
+        headers = {"Authorization": "Bearer " + profile["secret"],
+                   "Content-Type": "application/octet-stream", "Content-Length": str(size),
+                   "Accept": "text/event-stream"}
+        if route["slot_id"]:
+            headers["X-CCFleet-Slot"] = route["slot_id"]
+        result.update(stage="upload", sent_bytes=0)
+        start = time.monotonic()
+
+        def chunks():
+            for index in range(9):
+                if paced and index:
+                    time.sleep(4)
+                part = b"x" * (size // 16 if index in (0, 8) else size // 8)
+                yield part
+                result["sent_bytes"] += len(part)
+            result.update(stage="response", upload_ms=round((time.monotonic()-start)*1000))
+
+        request = urllib.request.Request(profile["base_url"] + "/api/gateway/diagnose",
+                                         data=chunks(), headers=headers, method="POST")
+        with urllib.request.build_opener(_NoRedirect()).open(request, timeout=20) as response:
+            result.update(stage="stream", http_status=response.status)
+            event = b"event: upload\ndata: 1048576\n\n"
+            if (response.status != 200 or response.headers.get_content_type() != "text/event-stream"
+                    or response.read(len(event)) != event):
+                return {**result, "state": "invalid_stream"}
+            first = time.monotonic()
+            result["first_event_ms"] = round((first-start)*1000)
+            if response.read(64) != b"event: complete\ndata: ok\n\n":
+                return {**result, "state": "incomplete_stream"}
+            result.update(stage="complete", state="ready",
+                          event_gap_ms=round((time.monotonic()-first)*1000))
+    except urllib.error.HTTPError as exc:
+        with contextlib.closing(exc):
+            result.update(http_status=exc.code, state="http_error")
+    except CliError as exc:
+        if exc.status in (401, 403, 404, 429, 502, 503, 504):
+            result.update(http_status=exc.status, state="http_error")
+    except (TimeoutError, socket.timeout):
+        result["state"] = "timeout"
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        result["state"] = "connection_lost"
+    return result
+
+
 def cmd_diagnostics(args: argparse.Namespace) -> int:
     helper = client_experience()
+    if args.command == "diagnose":
+        return helper.diagnose(args, str(Path(__file__).resolve()), CLIENT_VERSION,
+                               experience_callbacks(), diagnostic_upload, home())
     if args.command == "doctor":
         if args.connection:
             args.samples = 5 if args.samples is None else args.samples
@@ -4768,6 +4825,11 @@ def parser() -> argparse.ArgumentParser:
     sessions.add_argument("--project", default=".")
     sessions.add_argument("--slot", default="")
     sessions.add_argument("--yes", action="store_true")
+    full = sub.add_parser("diagnose", help="analyze Claude setup, route, uploads and streaming")
+    full.add_argument("--slot", default="", help="check the same slot used for Claude")
+    full.add_argument("--quick", action="store_true", help="skip the 32-second paced upload")
+    full.add_argument("--json", action="store_true", help="emit a private JSON report on stdout")
+    full.add_argument("--export", default="", help="save the report to a new file")
     for name in ("doctor", "status"):
         command = sub.add_parser(name, help="diagnose local installation and connection" if
                                  name == "doctor" else "show assigned-slot account health")
@@ -4928,7 +4990,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.command == "sessions":
             return cmd_local(_local_options({"project": args.project, "slot": args.slot,
                                               "resume": "", "yes": args.yes}))
-        if args.command in ("doctor", "status"):
+        if args.command in ("doctor", "status", "diagnose"):
             return cmd_diagnostics(args)
         if args.command == "mcp":
             return cmd_mcp(args)
