@@ -171,6 +171,7 @@ rewrite existing conversations or synchronize history between computers.</p>
 <tr><td><code>ccfleet claude -r</code> or <code>--resume [NAME_OR_ID]</code></td><td>Open native history, or resume the named conversation.</td></tr>
 <tr><td><code>ccfleet claude --permission-mode plan</code></td><td>Choose native permissions; <code>--mode</code> remains an alias.</td></tr>
 <tr><td><code>ccfleet claude --slot A --project PATH</code></td><td>Fleet-specific: pin one already selected slot and choose the local working directory.</td></tr>
+<tr><td><code>ccfleet search [terms...] [--json]</code></td><td>Use a paired device to list your machines or find slots by name, reported egress IP, region or provider. For example, <code>ccfleet search devin</code> matches Devin slots. Admins see the full inventory. Search terms stay local. Each service keeps its own slot ID and last report.</td></tr>
 <tr><td><code>ccfleet list --remote</code></td><td>Fetch current own-slot names from the server; plain <code>ccfleet list</code> shows saved pairings.</td></tr>
 </tbody></table></div>
 <p>For a verified own Devin slot, follow <a href="https://ccfleet.io/docs/guide#devin-cli">the CLI provider-selection recipe</a>: refresh the remote slot list, authorize with a working pairing, then choose exactly one Devin slot with <code>--provider devin</code>.</p>
