@@ -112,3 +112,24 @@ def test_bridge_and_intermittent_failure(cli, monkeypatch, tmp_path):
     assert cli["main"](["diagnose", "--export", str(report)]) == 1
     result = json.loads(report.read_text())
     assert not result["uploads"] and "DNS" in result["findings"][0]
+
+
+def test_first_run_private_root_and_report_directory(cli, monkeypatch, tmp_path):
+    root = tmp_path / "new" / "ccfleet"
+    monkeypatch.setitem(cli, "home", lambda: root)
+    monkeypatch.setattr(ux, "doctor", lambda *a, **kw: {
+        "kind": "doctor", "checks": [{"code": "pairing_missing"}]})
+    assert cli["main"](["diagnose"]) == 1
+    for path in (root, root / "diagnostics"):
+        assert stat.S_IMODE(path.stat().st_mode) == 0o700
+    assert cli["load_gateway"]() is None
+    assert cli["main"](["diagnose", "--quick"]) == 1
+    assert len(list((root / "diagnostics").iterdir())) == 2
+
+
+def test_refuses_redirected_report_directory(cli, tmp_path):
+    other = tmp_path / "elsewhere"
+    other.mkdir(mode=0o700)
+    (tmp_path / "diagnostics").symlink_to(other)
+    assert cli["main"](["diagnose"]) == 2
+    assert not list(other.iterdir())

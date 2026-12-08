@@ -1,4 +1,4 @@
-"""Local CC Fleet UX helpers; no provider credentials, history parsing or uploads.
+"""Local CC Fleet UX helpers; no provider credentials, history parsing or file uploads.
 
 The executable supplies its existing transport and launch functions as callbacks.
 Diagnostic callbacks must be bounded and read-only. Launch callbacks retain the
@@ -2036,6 +2036,9 @@ def _diagnosis(report):
         else:
             findings.append("The upload or its reply failed. Check the network and gateway logs "
                             "at the UTC time in the report.")
+    if any(p.get("event_gap_ms", 250) < 50 for p in report["uploads"]):
+        findings.append("Both stream events arrived together. A proxy may be buffering "
+                        "streaming responses.")
     if report.get("interrupted"):
         findings.append("Interrupted. Run ccfleet diagnose again for the remaining checks.")
     return list(dict.fromkeys(findings))
@@ -2051,8 +2054,18 @@ def diagnose(args, client, version, callbacks, upload, root):
     if args.export:
         destination = Path(args.export).expanduser()
     else:
+        # mkdir(parents=True) would create a new credential root with the default
+        # umask, causing the client's owner-only profile checks to fail.
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
         folder = root / "diagnostics"
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for directory in (root, folder):
+            if directory == folder:
+                directory.mkdir(mode=0o700, exist_ok=True)
+            info = directory.lstat()
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+                    or info.st_mode & 0o077):
+                raise ExperienceError("Fleet directories must be private and user-owned. "
+                                      "Use --export FILE to save the report elsewhere.")
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         destination = folder / f"ccfleet-diagnose-{stamp}.json"
     if destination.exists() or destination.is_symlink():
@@ -2086,7 +2099,7 @@ def diagnose(args, client, version, callbacks, upload, root):
                 if probe["state"] != "ready":
                     break
         else:
-            say("Gateway upload and streaming checks skipped for this non-gateway route.")
+            say("Gateway checks skipped. No HTTPS gateway route was selected.")
     except KeyboardInterrupt:
         report["interrupted"] = True
     report["finished_utc"] = utc_now()
@@ -2108,7 +2121,7 @@ def diagnose(args, client, version, callbacks, upload, root):
     except OSError:
         print("Could not save the report. Use --export with a new writable path.", file=sys.stderr)
         return 2
-    say(f"Private report saved to {destination}. Review before sharing. Nothing was submitted.")
+    say(f"Private report saved to {destination}. Review before sharing. Report not uploaded.")
     if args.json:
         print(json.dumps(report, allow_nan=False, sort_keys=True))
     return 130 if report["interrupted"] else int(not report["ok"])
