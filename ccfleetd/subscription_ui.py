@@ -163,9 +163,9 @@ def review(machine_number: int, monthly_cents: int, *, csrf: str,
             + label("Monthly payment starts only after you agree and complete checkout.",
                     "只有你同意并完成付款后，才会开通月付。", inline=True) + '</p>'
             + '<p class="subscription-separate">'
-            + label("Fleet credit is not used for this payment. Your Claude or Devin "
+            + label("Fleet credit is not used for this payment. Your Claude "
                     "subscription is paid separately.",
-                    "本次付款不使用 Fleet 余额。Claude 或 Devin 订阅需要另外支付。",
+                    "本次付款不使用 Fleet 余额。Claude 订阅需要另外支付。",
                     inline=True) + '</p></section>')
 
 

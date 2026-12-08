@@ -129,7 +129,7 @@ def test_global_opt_out_never_shows_ready(context):
     c = context
     bind(c)
     c.cfg = replace(c.cfg, gateway_devin_enabled=False)
-    assert 'data-native-state="ready"' not in render(c)
+    assert render(c) == ""
     assert "/account#gateway" not in Document(render(c)).links
 
 

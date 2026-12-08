@@ -480,13 +480,11 @@ def test_trial_language_privacy_and_entry_exact_selected_language(http, language
     prefix = "/zh" if language == "zh" else ""
     assert f'action="{prefix}/account/devin-trial/create"' in raw.decode()
     _, _, raw = call(http.server, "GET", f"/{language}/privacy")
-    assert (
-        "Fleet-managed provider" if language == "en" else "Fleet 管理的服务账号"
-    ) in raw.decode()
+    assert b"devin" not in raw.lower()
     status, _, raw = call(
         http.server, "GET", f"/{language}/account", headers={"Cookie": http.cookie}
     )
-    assert status == 200 and f'href="{prefix}/account/devin-trial"' in raw.decode()
+    assert status == 200 and b"devin-trial" not in raw.lower()
 
 
 def test_trial_api_hidden_on_broker_and_operator_host(http):
@@ -553,11 +551,11 @@ def test_busy_is_presend_retry_after_with_no_automatic_replay(http):
     assert results[0][0] == 200
 
 
-def test_enabled_trial_explanation_on_homepage_and_disabled_absence(http):
+def test_old_trial_configuration_cannot_restore_homepage_promotion(http):
     status, _, raw = call(http.server, "GET", "/en/")
-    assert status == 200 and b'href="/account/devin-trial"' in raw
-    assert raw.index(b"<h1>") < raw.index(b'<section class="home-trial">') < raw.index(b"What you get")
-    assert b"Fleet-managed provider" in raw
+    assert status == 200 and b"devin" not in raw.lower()
+    assert raw.index(b"<h1>") < raw.index(b"What you get")
+    assert b"Fleet-managed provider" not in raw
     from ccfleetd import trial_routes
 
     assert trial_routes.entry(replace(http.cfg, devin_trial_enabled=False)) == ""

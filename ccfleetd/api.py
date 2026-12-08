@@ -101,9 +101,12 @@ HTML_HEADERS = {
                                 f"img-src data:; script-src {LOCAL_TIMES_CSP} "
                                 f"{LANGUAGE_LINKS_CSP} {usersite.QUOTA_POLL_CSP} "
                                 f"{PANEL_ACTION_CSP} {ADMIN_QUOTA_POLL_CSP} "
-                                f"{trial_routes.COPY_COMMAND_CSP}; "
+                                f"{trial_routes.GUIDE_COPY_CSP}; "
                                 "connect-src 'self'"),
 }
+TRIAL_HEADERS = {**HTML_HEADERS,
+                 "Content-Security-Policy": HTML_HEADERS["Content-Security-Policy"].replace(
+                     trial_routes.GUIDE_COPY_CSP, trial_routes.COPY_COMMAND_CSP)}
 GEMINI_HEADERS = {**HTML_HEADERS, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                   "Content-Security-Policy": HTML_HEADERS["Content-Security-Policy"].replace(
                       "script-src ", "script-src " + gemini_setup.SCRIPT_CSP + " ")
@@ -496,8 +499,6 @@ def make_handler(ctx: Context) -> type[BaseHTTPRequestHandler]:
                        "/docs/library",
                        "/docs/library/", "/docs/library/docs/index.html",
                        "/docs/library/docs/public-gateway.html",
-                       "/docs/library/docs/devin.html",
-                       "/docs/library/docs/devin-trial-foundation.html",
                        "/docs/library/docs/platform-comparison.html"}
             return (path.rstrip("/") in ADMIN_PAGES or admin_form(path)
                     or path in current or customer_docs.page_for(path) is not None
@@ -1615,12 +1616,12 @@ def make_handler(ctx: Context) -> type[BaseHTTPRequestHandler]:
                 self._send(outcome.status, outcome.body.encode(), {**HTML_HEADERS,
                            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
             elif path == trial_routes.PAGE:
-                if not self._product_site() or ctx.cfg.broker_only:
+                if not self._product_site() or ctx.cfg.broker_only or ctx.trial is None:
                     self._json(404, {"error": "not found"})
                     return
                 account, session_id = self._signed_in()
                 status_code, body = trial_routes.page(ctx.trial, ctx.cfg, account, session_id)
-                self._send(status_code, body.encode(), HTML_HEADERS)
+                self._send(status_code, body.encode(), TRIAL_HEADERS)
             elif path == "/account/available":
                 account, session_id = self._signed_in()
                 self._send(200, usersite.available_page(
@@ -1793,7 +1794,7 @@ def make_handler(ctx: Context) -> type[BaseHTTPRequestHandler]:
                 home_mac_routes.device(self, ctx, path)
                 return
             if path in {trial_routes.API, trial_routes.API + "/count_tokens"}:
-                if not self._product_site() or ctx.cfg.broker_only:
+                if not self._product_site() or ctx.cfg.broker_only or ctx.trial is None:
                     gateway.model_error(self, 404, "This endpoint is not available on this host.")
                 elif path.endswith("count_tokens"):
                     gateway.model_error(self, 501, "Native trial token counting is unavailable.")
@@ -1826,7 +1827,7 @@ def make_handler(ctx: Context) -> type[BaseHTTPRequestHandler]:
                     ctx.trial, ctx.cfg, account, session_id, token=token, failed=failed,
                     revoked=path.endswith("/revoke") and not failed,
                 )
-                self._send(status_code, body.encode(), HTML_HEADERS)
+                self._send(status_code, body.encode(), TRIAL_HEADERS)
                 return
             if path == "/api/payments/stripe/subscriptions/webhook":
                 if not self._payment_site():

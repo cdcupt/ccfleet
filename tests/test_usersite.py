@@ -426,7 +426,7 @@ def test_a_signed_in_slot_shows_its_windows_and_a_way_in(site):
     assert "CC Fleet CLI" in shown and "claude.ai/code" not in shown
     assert "<code>ccfleet claude</code>" in shown
     assert "Claude Code runs on your computer" in shown
-    assert "native Devin CLI for model replies" in shown
+    assert "Devin" not in shown and "Claude Code" in shown
     assert "Where your data goes" in shown
     assert "machine's administrators" in shown
     assert "remote-terminal command" not in shown

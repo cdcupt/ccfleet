@@ -159,7 +159,7 @@ def page(store, cfg, token, now, number):
         end = start + PAGE_SIZE
         states = {}
         for s in selected[start:end]:
-            if s.get("held_by") and s["kind"] == slots.MACHINE_SLOT:
+            if cfg.gateway_devin_enabled and s.get("held_by") and s["kind"] == slots.MACHINE_SLOT:
                 key = (s["id"], s["held_by"], s.get("gateway_claim_id"))
                 states[key] = devin_ui.native_state(store, cfg, {"id": s["held_by"]}, s, now=now)
         entries = describe(store, store.list_nodes(), selected, store.latest_heartbeats(),
