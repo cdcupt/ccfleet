@@ -39,6 +39,7 @@ from . import (
     private_owner,
     reference_docs,
     sessions,
+    slot_inventory,
     statuspage,
     stripe_config,
     stripe_routes,
@@ -1468,6 +1469,21 @@ def make_handler(ctx: Context) -> type[BaseHTTPRequestHandler]:
                                  "first_id": rows[0]["id"] if rows else None,
                                  "last_id": rows[-1]["id"] if rows else None},
                            {"Cache-Control": "no-store"})
+                return
+            inventory = re.fullmatch(r"/api/cli/inventory(?:/([1-9][0-9]{0,2}))?", path)
+            if inventory:
+                if not self._product_site() or ctx.cfg.broker_only or self.path != path:
+                    self._json(404, {"error": "not found"})
+                    return
+                values = self.headers.get_all("Authorization", [])
+                token = (_prefixed_bearer(values[0], cli_access.DEVICE_PREFIX)
+                         if len(values) == 1 else None)
+                result = slot_inventory.page(ctx.store, ctx.cfg, token or "", time.time(),
+                                             int(inventory[1] or 0))
+                if result is None:
+                    self._json(401, {"error": "device is not authorized"})
+                else:
+                    self._json(200, result, {"Cache-Control": "private, no-store"})
                 return
             if path in ("/api/cli/gateway/options", "/api/gateway/status"):
                 if not self._product_site() or ctx.cfg.broker_only:
