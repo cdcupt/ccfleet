@@ -54,7 +54,6 @@ CSS = """
   gap: 14px 20px;
   padding-bottom: 20px;
   border-bottom: 1px solid var(--rule);
-  animation: cf-rise .42s var(--ease) both;
 }
 
 .hm-head-copy {

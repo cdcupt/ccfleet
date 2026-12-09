@@ -15,8 +15,7 @@ CSS = """
 .gemini-page .gm-back{display:inline-flex;align-items:center;gap:7px;min-height:38px;
 color:var(--muted);font-size:14px;text-decoration:none;font-weight:600}
 .gemini-page .gm-back:hover{color:var(--acc);text-decoration:underline}
-.gm-header{margin:16px 0 28px;padding-bottom:20px;border-bottom:1px solid var(--rule);
-animation:cf-rise .44s var(--ease) both}
+.gm-header{margin:16px 0 28px;padding-bottom:20px;border-bottom:1px solid var(--rule)}
 .gm-header h1{font-family:var(--serif);font-size:clamp(32px,4.2vw,44px);font-weight:500;
 letter-spacing:-.025em;margin:0}
 .gm-header p{margin:10px 0 0;max-width:70ch;color:var(--muted);line-height:1.65}

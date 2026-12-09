@@ -34,6 +34,14 @@ overflow-wrap:anywhere}
 margin:16px 0 0;font-size:12.5px;color:var(--muted)}
 .wallet-ui .wallet-steps li{padding-left:2px;max-width:100%;overflow-wrap:anywhere}
 .wallet-ui .wallet-ledger-sheet{overflow-x:auto;max-width:100%;min-width:0;
+background:
+linear-gradient(90deg,var(--panel) 30%,transparent),
+linear-gradient(90deg,transparent,var(--panel) 70%) 100% 0,
+radial-gradient(farthest-side at 0 50%,rgba(20,20,19,.11),transparent),
+radial-gradient(farthest-side at 100% 50%,rgba(20,20,19,.11),transparent) 100% 0;
+background-repeat:no-repeat;background-color:var(--panel);
+background-size:36px 100%,36px 100%,12px 100%,12px 100%;
+background-attachment:local,local,scroll,scroll;
 border:1px solid var(--rule-soft);border-radius:12px;margin-top:14px}
 .wallet-ui .wallet-ledger{width:100%;min-width:420px;border-collapse:collapse;
 font-size:13px;white-space:normal;table-layout:auto}
