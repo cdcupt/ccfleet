@@ -40,7 +40,7 @@ STATUS_CSS = """
    with its last ninety days, a square a day. */
 .st-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:20px 24px;
 margin:0 0 20px;border:1px solid var(--rule);border-radius:var(--radius);
-background:var(--panel);box-shadow:var(--shadow);animation:cf-rise .44s var(--ease) both}
+background:var(--panel);box-shadow:var(--shadow)}
 .st-banner strong{font-family:var(--serif);font-size:22px;font-weight:500;letter-spacing:-.015em}
 .st-banner.green{background:var(--ok-bg);border-color:var(--ok-line)}
 .st-banner.yellow{background:var(--warn-bg);border-color:var(--warn-line)}
@@ -99,7 +99,14 @@ line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.025em;overfl
 .st-machines>h2{margin:0;font-family:var(--serif);font-size:24px;font-weight:500;
 letter-spacing:-.018em}
 .st-machine-sheet{overflow:auto;border:1px solid var(--rule-soft);border-radius:var(--radius-md);
-margin-top:14px}
+margin-top:14px;background:
+linear-gradient(90deg,var(--panel) 30%,transparent),
+linear-gradient(90deg,transparent,var(--panel) 70%) 100% 0,
+radial-gradient(farthest-side at 0 50%,rgba(20,20,19,.11),transparent),
+radial-gradient(farthest-side at 100% 50%,rgba(20,20,19,.11),transparent) 100% 0;
+background-repeat:no-repeat;background-color:var(--panel);
+background-size:36px 100%,36px 100%,12px 100%,12px 100%;
+background-attachment:local,local,scroll,scroll}
 .st-machine-table{width:100%;min-width:0;border-collapse:collapse;table-layout:fixed;font-size:14px}
 .st-machine-table th,.st-machine-table td{text-align:left;vertical-align:middle;
 padding:12px 14px;border-bottom:1px solid var(--rule-soft);white-space:normal;
@@ -122,10 +129,14 @@ background:none}
 .st-diagnosis{padding:26px 28px;margin:0 0 20px}
 .st-diagnosis h2{margin:0 0 8px;font-family:var(--serif);font-size:24px;font-weight:500;
 letter-spacing:-.018em}
-.st-health-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));
-gap:14px;margin:14px 0}
-.st-health-item{min-width:0;background:var(--surface-subtle);border:1px solid var(--rule-soft);
-border-radius:var(--radius-md);padding:16px 18px}.st-health-item h3{font-size:15.5px;margin:0 0 6px}
+.st-health-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));
+gap:14px;margin:14px 0;align-items:start}
+.st-health-item{min-width:0;display:flex;flex-direction:column;background:var(--surface-subtle);
+border:1px solid var(--rule-soft);border-radius:var(--radius-md);padding:16px 18px}
+.st-health-item h3{font-size:15.5px;margin:0 0 8px}
+.st-health-item .health-check{margin:0 0 8px;background:var(--panel)}
+.st-health-item .health-check:last-child{margin-bottom:0}
+.st-health-item>.st-health-help{margin:4px 0 0}
 .st-health-help{font-size:13px;color:var(--muted);line-height:1.65}
 @media (max-width:760px){
 .st-performance,.st-machines,.st-diagnosis{padding:22px 18px}
@@ -142,7 +153,13 @@ border-radius:var(--radius-md);padding:16px 18px}.st-health-item h3{font-size:15
 .st-machines{padding:18px 16px}.st-machine-table{table-layout:auto;min-width:480px}
 .st-machine-table th:first-child,.st-machine-table th:nth-child(2){width:auto}
 .st-machine-table thead th,.st-machine-table tbody th>.bi-inline{white-space:nowrap}
-.st-machine-table th,.st-machine-table td{padding:10px 10px}}
+.st-machine-table th,.st-machine-table td{padding:10px 10px}
+.st-diagnosis{padding:18px 16px}
+.st-health-grid{gap:0}
+.st-health-item{padding:14px 0 6px;border:0;border-top:1px solid var(--rule-soft);
+border-radius:0;background:transparent}
+.st-health-item:first-child{border-top:0;padding-top:4px}
+.st-health-item .health-check{padding:10px 12px;background:var(--surface-subtle)}}
 """
 
 

@@ -26,8 +26,7 @@ DOCS_UPDATED = "2026-12-01"
 
 DOCS_CSS = """
 /* A docs page's title block. */
-.dochead{margin:8px 0 36px;padding-bottom:24px;border-bottom:1px solid var(--rule);
-animation:cf-rise .44s var(--ease) both}
+.dochead{margin:8px 0 36px;padding-bottom:24px;border-bottom:1px solid var(--rule)}
 .dochead .lead{margin-bottom:0}
 .lead{font-size:17.5px;line-height:1.68;margin:16px 0 26px;max-width:64ch;color:var(--muted)}
 .lead strong{color:var(--ink);font-weight:620}
@@ -35,7 +34,6 @@ animation:cf-rise .44s var(--ease) both}
 /* The landing page: Anthropic News broadsheet proportions, warm matte framing. */
 .hero{position:relative;display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,.86fr);
 gap:52px;align-items:center;padding:30px 0 28px}
-.hero>div{animation:cf-rise .52s var(--ease) both}
 .eyebrow{display:inline-flex;align-items:center;font-size:12px;font-weight:650;
 letter-spacing:.06em;text-transform:uppercase;color:var(--acc);background:var(--acc-soft);
 border:1px solid var(--acc-line);border-radius:var(--radius-pill);padding:4px 12px;margin:0 0 18px}
@@ -167,13 +165,22 @@ margin:18px 0}
 padding:6px 18px 14px;background:var(--surface-subtle);min-width:0}
 .connection-choice p{font-size:14px;line-height:1.65}
 .doc-table-scroll{max-width:100%;min-width:0;overflow-x:auto;margin:18px 0;
-border:1px solid var(--rule);border-radius:var(--radius-md);background:var(--panel)}
-.doc-table-scroll table{min-width:620px;font-size:14px}
+border:1px solid var(--rule);border-radius:var(--radius-md);
+background:
+linear-gradient(90deg,var(--panel) 30%,transparent),
+linear-gradient(90deg,transparent,var(--panel) 70%) 100% 0,
+radial-gradient(farthest-side at 0 50%,rgba(20,20,19,.11),transparent),
+radial-gradient(farthest-side at 100% 50%,rgba(20,20,19,.11),transparent) 100% 0;
+background-repeat:no-repeat;background-color:var(--panel);
+background-size:36px 100%,36px 100%,12px 100%,12px 100%;
+background-attachment:local,local,scroll,scroll}
+.doc-table-scroll table{min-width:560px;font-size:14px}
 .doc-table-scroll th,.doc-table-scroll td{white-space:normal;overflow-wrap:break-word}
 .doc-table-scroll thead th{background:var(--surface-subtle);font-size:12px;color:var(--muted);
 white-space:nowrap}
 .doc-table-scroll tbody th{background:none;color:var(--ink);font-size:13.5px;font-weight:640;
 text-transform:none;letter-spacing:0;white-space:nowrap}
+.doc-table-scroll tbody tr:last-child>*{border-bottom:0}
 .doc .card .bi h2:first-child,.how .card .bi h2:first-child{margin-top:0}
 .doc .bi p,.how .bi p{overflow-wrap:anywhere}
 .hero .bi>.copy-en+.copy-zh h1{font-family:var(--sans);font-size:clamp(30px,4vw,44px);
@@ -253,6 +260,12 @@ align-items:start}
 .doc-disclosure>summary{padding:16px 18px;font-size:14.5px}
 .doc-disclosure>.disclosure-body,.doc-disclosure>.routing-guide{padding:4px 18px 20px}
 .doc .card,.how .card{padding-left:20px;padding-right:20px}
+.doc .card pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;
+padding:12px 14px;font-size:12.5px}
+.doc .card .code-box>pre{padding-right:76px}
+.doc-table-scroll table{min-width:480px;font-size:13.5px}
+.doc-table-scroll th,.doc-table-scroll td{padding:10px 12px}
+.doc-table-scroll tbody th{white-space:normal;min-width:104px}
 .doc .doc-disclosure,.how .doc-disclosure{padding:0}
 .connection-choices{grid-template-columns:minmax(0,1fr)}
 .band{margin-top:44px;padding-top:26px}.band>h2{font-size:24px}
@@ -2054,9 +2067,11 @@ def guide(
         + '<div class="card" id="setup">'
         + bi("<h2>First computer: install, connect, then start</h2>",
              "<h2>首次连接电脑：安装、连接，然后开始</h2>")
-        + "<pre><code>curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/la"
-        "ptop/install.sh | bash -s -- --setup\n\ncd ~/code/my-project\nccfleet claude "
-        "--check\nccfleet claude</code></pre>"
+        + _copy_pre(
+            "curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/la"
+            "ptop/install.sh | bash -s -- --setup\n\ncd ~/code/my-project\nccfleet claude "
+            "--check\nccfleet claude"
+        )
         + bi(
             "<p>Open a new terminal after installation if the command is not found. Setup "
             "preserves pairing, configuration and slot sign-in, verifies its digest-pinned "

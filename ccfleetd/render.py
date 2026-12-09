@@ -218,6 +218,7 @@ CSS = """
 --ink:#141413;--muted:#5e5d59;--rule:#dcdad0;--rule-soft:#e8e6dc;
 --acc:#b54e2c;--acc-strong:#8f3a1e;--acc-brand:#d97757;
 --acc-soft:#f8efe9;--acc-line:#e8cabd;--on-acc:#faf9f5;
+--sel-bg:#b54e2c;--sel-ink:#faf9f5;
 --cta:#141413;--cta-hover:#2c2b29;--on-cta:#faf9f5;
 --ok:#256347;--ok-bg:#edf6f0;--ok-line:#b7dec6;
 --warn:#925107;--warn-bg:#fdf5e6;--warn-line:#ecd0a0;
@@ -241,6 +242,7 @@ CSS = """
 --ink:#faf9f5;--muted:#b0aea5;--rule:#353430;--rule-soft:#2a2926;
 --acc:#e38b6d;--acc-strong:#f0a68b;--acc-brand:#d97757;
 --acc-soft:#2d1f19;--acc-line:#6e3a28;--on-acc:#141413;
+--sel-bg:#e38b6d;--sel-ink:#141413;
 --cta:#faf9f5;--cta-hover:#e8e6dc;--on-cta:#141413;
 --ok:#6ee7b7;--ok-bg:#0d261b;--ok-line:#1e523a;
 --warn:#f6c465;--warn-bg:#2a1f0b;--warn-line:#614718;
@@ -252,7 +254,7 @@ CSS = """
 --shadow-lg:0 4px 12px rgba(0,0,0,.5),0 20px 44px -24px rgba(0,0,0,.7)}}
 
 @view-transition{navigation:auto}
-@keyframes cf-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes cf-rise{from{opacity:.94;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes cf-drop{from{opacity:0;transform:translateY(-6px) scale(.985)}
 to{opacity:1;transform:none}}
 @keyframes cf-panel{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
@@ -272,7 +274,7 @@ a{color:var(--acc);text-decoration-thickness:1px;text-underline-offset:3px;
 transition:color .15s var(--ease)}
 a:hover{color:var(--acc-strong)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:4px}
-::selection{background:var(--acc-soft);color:var(--ink)}
+::selection{background:var(--sel-bg);color:var(--sel-ink)}
 img,svg{max-width:100%}
 code,.mono,td.num,.v{font-family:var(--mono);font-variant-numeric:tabular-nums}
 /* A code chip never breaks across lines: half a command on each line reads as
@@ -442,9 +444,9 @@ padding:6px 24px 20px;margin:0;box-shadow:var(--shadow);min-width:0}
 .page details[open]>:not(summary){animation:cf-panel .3s var(--ease) both}
 @supports (interpolate-size:allow-keywords){
 .page details::details-content{block-size:0;opacity:0;overflow:clip;
-transition:block-size .34s var(--ease),opacity .26s var(--ease),
-content-visibility .34s allow-discrete}
-.page details[open]::details-content{block-size:auto;opacity:1}}
+transition:block-size .3s var(--ease),opacity .22s var(--ease),
+content-visibility .3s allow-discrete}
+.page details[open]::details-content{block-size:auto;opacity:1;overflow:visible}}
 .console .usage-spark details{margin-top:12px;padding-top:10px;
 border-top:1px solid var(--rule-soft)}
 .console .usage-spark details>summary{color:var(--acc);font-size:13px;padding:5px 0}
@@ -453,8 +455,15 @@ padding-top:12px;border-top:1px solid var(--rule-soft)}
 
 /* The table. A rail on the left edge of each row carries state as form, so a
    glance down the column finds trouble without reading any number. */
-.wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--rule);
-border-radius:var(--radius);box-shadow:var(--shadow)}
+.wrap{overflow-x:auto;background:
+linear-gradient(90deg,var(--panel) 30%,transparent),
+linear-gradient(90deg,transparent,var(--panel) 70%) 100% 0,
+radial-gradient(farthest-side at 0 50%,rgba(20,20,19,.11),transparent),
+radial-gradient(farthest-side at 100% 50%,rgba(20,20,19,.11),transparent) 100% 0;
+background-repeat:no-repeat;background-color:var(--panel);
+background-size:36px 100%,36px 100%,12px 100%,12px 100%;
+background-attachment:local,local,scroll,scroll;
+border:1px solid var(--rule);border-radius:var(--radius);box-shadow:var(--shadow)}
 table{border-collapse:collapse;width:100%;min-width:880px;font-size:14px}
 th,td{padding:15px 16px;text-align:left;border-bottom:1px solid var(--rule-soft);
 vertical-align:top;white-space:nowrap}
@@ -810,7 +819,9 @@ border-color:var(--ok-line)}
 .strip{max-width:none}h1{font-size:28px}.page{padding:24px 16px 44px}
 .topbar-in{padding:10px 16px}.traffic-panel{padding:18px 16px}}
 @media (max-width:600px){dl.traffic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.traffic-metric{padding:12px}.traffic-metric dd{font-size:19px}}
+.traffic-metric{padding:12px}.traffic-metric dd{font-size:19px}
+.page :is(p,li) code:not(pre code,table code){white-space:normal;overflow-wrap:anywhere;
+max-width:100%}}
 @media (max-width:420px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
 """
 

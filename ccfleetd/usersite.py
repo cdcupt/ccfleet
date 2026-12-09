@@ -574,11 +574,10 @@ transition:color .14s var(--ease)}
 .sitefoot nav a:hover{color:#e38b6d}
 
 /* A page's title, and the line under it. */
-.pagehead{margin:0 0 28px;animation:cf-rise .44s var(--ease) both}
+.pagehead{margin:0 0 28px}
 .pagehead .sub{margin-top:8px;font-size:15px}
 .note-banner{border:1px solid var(--rule);border-radius:var(--radius-md);padding:13px 16px;
-margin:0 0 18px;font-weight:580;background:var(--panel);box-shadow:var(--shadow-sm);
-animation:cf-rise .36s var(--ease) both}
+margin:0 0 18px;font-weight:580;background:var(--panel);box-shadow:var(--shadow-sm)}
 .note-banner.ok{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok)}
 .note-banner.warn{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn)}
 .lapsed{color:var(--warn);font-weight:650}
@@ -667,8 +666,8 @@ border-radius:12px;background:var(--panel)}
 .site .page.doc .card{padding:28px 32px}
 .site .page.doc .card>h2:first-child,
 .site .page.doc .card>.bi:first-child h2:first-child{margin-top:0}
-.site .page.doc .card p{line-height:1.75;overflow-wrap:anywhere}
-.site .page.doc .card li{margin:14px 0;line-height:1.7}
+.site .page.doc .card p{line-height:1.75;max-width:72ch;overflow-wrap:anywhere}
+.site .page.doc .card li{margin:14px 0;max-width:72ch;line-height:1.7}
 .site .allowance h2{font-size:13px;letter-spacing:0;text-transform:none}
 .site .row-name{font-weight:650}
 .site .row-name .bi-inline>.copy-en,.site .row-name .bi-inline>.copy-zh{display:block}
@@ -710,15 +709,16 @@ transition:background-color .15s var(--ease)}
 font:400 20px/1 var(--mono)}
 .site .account-advanced[open]>summary::after{content:"−"}
 .site .account-advanced[open]>summary{border-bottom:1px solid var(--rule-soft)}
-.site .st-perf-help>summary,.site .offer-policy>summary{padding:12px 0;font-size:14px}
+.site .st-perf-help>summary{padding:10px 0;font-size:14px}
 .site .page.doc details:not(.doc-disclosure){margin:18px 0;padding:12px 18px;
 border:1px solid var(--rule);border-radius:var(--radius-md);background:var(--inset)}
 .site .page.doc details:not(.doc-disclosure)>summary{padding:6px 0;font-size:14px;
 font-weight:600;color:var(--ink)}
 /* Reusable code block with optional one-click copy button (hidden without JS). */
-.code-box{position:relative;margin:8px 0 0}
-.code-box>pre{margin:0;padding-right:76px}
-.copy-cmd{position:absolute;top:7px;right:7px;min-height:28px;padding:4px 10px;
+.code-box{position:relative;margin:10px 0 14px}
+.code-box>pre{margin:0;padding-right:78px;white-space:pre-wrap;overflow-wrap:anywhere;
+word-break:break-word}
+.copy-cmd{position:absolute;top:8px;right:8px;min-height:28px;padding:4px 10px;
 font:600 12px/1.3 var(--sans);border-radius:7px;border:1px solid var(--rule);
 background:var(--panel);color:var(--muted);box-shadow:var(--shadow-sm)}
 .copy-cmd:hover{border-color:var(--ink);color:var(--ink);background:var(--inset)}
@@ -743,11 +743,17 @@ background:var(--panel);color:var(--muted);box-shadow:var(--shadow-sm)}
 pre.token{white-space:pre-wrap;word-break:break-all;font-size:14px;user-select:all;
 -webkit-user-select:all;background:var(--panel);border-color:var(--acc-line)}
 
-@media (max-width:1080px){
+@media (max-width:1160px){
+.topbar-in{gap:8px 12px;padding-left:20px;padding-right:20px}
+.doc-nav{gap:2px}
+.doc-nav a{padding:8px 7px;font-size:13.5px}}
+@media (max-width:980px){
 .topbar-in{gap:8px 14px}
 .doc-nav{order:3;flex:1 0 100%;margin:0 -8px}
 .site .topbar .doc-nav{display:flex;flex-wrap:nowrap;overflow-x:auto;text-align:left;
-padding-top:6px;border-top:1px solid var(--rule-soft)}}
+padding-top:6px;padding-right:28px;border-top:1px solid var(--rule-soft);
+-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 28px),transparent 100%);
+mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 28px),transparent 100%)}}
 @media (max-width:760px){
 .topbar-in{padding:10px 16px;gap:6px 12px}
 .doc-nav a{padding:6px 8px;font-size:13.5px}
@@ -935,7 +941,8 @@ color:var(--ink)}
 overflow-wrap:anywhere;word-break:break-word;font-size:12.5px;line-height:1.7;
 padding:12px 14px;border-radius:9px;background:var(--inset);border:1px solid var(--rule-soft)}
 .account-dashboard .connect-steps pre{margin:8px 0 0}
-.account-dashboard .connect-steps .code-box>pre{margin:0;padding-right:76px}
+.account-dashboard .connect-steps .code-box{margin:8px 0 0}
+.account-dashboard .connect-steps .code-box>pre{margin:0;padding-right:78px}
 .account-dashboard code{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
 .account-dashboard pre code{white-space:pre-wrap}
 .account-dashboard .connect-hint{color:var(--muted);padding-top:12px;
@@ -1041,7 +1048,10 @@ overflow-x:auto;justify-content:flex-start}
 .account-dashboard .account-heading h1{font-size:28px}
 .account-dashboard .account-heading .sub{font-size:13px}
 .account-dashboard .account-heading>.btn{font-size:12.5px;padding:7px 12px}
-.account-nav{gap:2px 14px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.account-nav{gap:2px 12px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
+padding-right:24px;
+-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 24px),transparent 100%);
+mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 24px),transparent 100%)}
 .account-nav::-webkit-scrollbar{display:none}
 .account-nav .btn{white-space:nowrap;flex:0 0 auto}
 .account-dashboard .card.allowance{padding:14px 16px}
@@ -2013,6 +2023,22 @@ USAGE_CSS = """
   font-size: 0.8rem;
   font-weight: 500;
 }
+.usage-ranking .usage-table tbody th {
+  background: transparent;
+  border-bottom-color: var(--rule-soft);
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 580;
+}
+.usage-ranking .usage-table tbody tr {
+  transition: background-color .14s var(--ease);
+}
+.usage-ranking .usage-table tbody tr:hover {
+  background: var(--surface-subtle);
+}
+.usage-ranking .usage-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
 .usage-ranking .usage-table .rank { width: 3rem; color: var(--muted); }
 .usage-ranking .usage-table .user { font-weight: 500; }
 .usage-ranking .usage-table .num { text-align: right; white-space: nowrap; }
@@ -2208,7 +2234,6 @@ def _owner_usage_panel(report: Mapping[str, Any]) -> str:
 
 ADMIN_USAGE_CSS = """
 #admin-measured-usage {
-  --slot-assigned: #1d4ed8;
   margin: 0 0 24px;
   padding: 18px 20px;
   border: 1px solid var(--rule);
@@ -5494,8 +5519,12 @@ def cli_pairing_page(slot: Mapping[str, Any], token: str, viewer: Optional[Viewe
         + "</div>"
         + '<div class="card"><h2>'
         + label("1. Install or update Fleet", "1. 安装或更新 Fleet", inline=True)
-        + "</h2><pre>curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/"
-        "laptop/install.sh | bash -s -- --setup</pre>"
+        + '</h2><div class="code-box" data-code-box><pre><code>'
+        "curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/"
+        "laptop/install.sh | bash -s -- --setup"
+        '</code></pre><button type="button" class="copy-cmd" data-copy-code hidden>'
+        + label("Copy", "复制", inline=True)
+        + "</button></div>"
         + _notice(
             (
                 "The same command sets up a new computer or updates "
@@ -5545,7 +5574,11 @@ def cli_pairing_page(slot: Mapping[str, Any], token: str, viewer: Optional[Viewe
         + label(
             ("3. Connect Claude and open your project"), "3. 连接 Claude 并打开项目", inline=True
         )
-        + "</h2><pre>ccfleet gateway setup\ncd /path/to/your-project\nccfleet claude</pre>"
+        + '</h2><div class="code-box" data-code-box><pre><code>'
+        "ccfleet gateway setup\ncd /path/to/your-project\nccfleet claude"
+        '</code></pre><button type="button" class="copy-cmd" data-copy-code hidden>'
+        + label("Copy", "复制", inline=True)
+        + "</button></div>"
         + _notice(
             (
                 "Open a new terminal first so PATH changes take "
