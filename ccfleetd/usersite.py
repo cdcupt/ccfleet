@@ -5554,11 +5554,7 @@ def cli_pairing_page(slot: Mapping[str, Any], token: str, viewer: Optional[Viewe
             ),
             (f"新电脑需要这个一次性配对码，有效期为 {_span_zh(cli_access.PAIRING_TTL_S)}。"),
         )
-        + '<div class="code-box" data-code-box><pre class="token"><code>'
-        + escape(token)
-        + '</code></pre><button type="button" class="copy-cmd" data-copy-code hidden>'
-        + label("Copy", "复制", inline=True)
-        + "</button></div>"
+        + f'<pre class="token">{escape(token)}</pre>'
         + _notice(
             (
                 "Already paired? Setup keeps your existing "

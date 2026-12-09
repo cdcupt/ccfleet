@@ -34,9 +34,9 @@ def test_offer_policy_summary_keeps_horizontal_padding_without_usersite_override
 
 def test_cli_pairing_page_provides_copy_boxes_and_csp_script():
     html = usersite.cli_pairing_page({"id": "slot-1", "name": "mac-admin"}, "ccf_pair_test_token")
-    assert html.count('class="code-box" data-code-box') == 3
-    assert html.count('data-copy-code hidden>') == 3
-    assert '<pre class="token"><code>ccf_pair_test_token</code></pre>' in html
+    assert html.count('class="code-box" data-code-box') == 2
+    assert html.count('data-copy-code hidden>') == 2
+    assert '<pre class="token">ccf_pair_test_token</pre>' in html
     assert trial_routes.GUIDE_COPY_JS in html
 
 
