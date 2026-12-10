@@ -102,6 +102,51 @@ def test_quick_and_interrupted_checks(cli, monkeypatch, tmp_path):
     assert json.loads(report.read_text())["interrupted"]
 
 
+def test_doctor_measures_latency_uploads_and_streams_by_default(cli, monkeypatch, tmp_path, capsys):
+    samples = iter([80, 10, 30])
+    monkeypatch.setattr(ux, "public_probe", lambda: {"state": "ready", "total_ms": next(samples)})
+    probes = []
+
+    def upload(slot, paced):
+        assert slot == PRIVATE
+        probes.append(paced)
+        return {"state": "ready", "stage": "complete", "paced": paced,
+                "first_event_ms": 120, "event_gap_ms": 250}
+
+    monkeypatch.setitem(cli, "diagnostic_upload", upload)
+    assert cli["main"](["doctor", "--json", "--slot", PRIVATE]) == 0
+    output = capsys.readouterr()
+    data = json.loads(output.out)
+    assert data["kind"] == "doctor" and data["ok"] and data["transport"] == "gateway"
+    assert data["latency"]["public_https_median_ms"] == {
+        **dict.fromkeys(ux.MILESTONES), "total_ms": 30}
+    assert data["latency"]["route_ready"] == 3 and data["latency"]["route_check_median_ms"] >= 0
+    assert probes == [False, True] and data["model_requests"] == 0
+    assert "Total 30 ms" in output.err and "First stream event 120 ms" in output.err
+    assert PRIVATE not in output.out + output.err and not list(tmp_path.iterdir())
+
+
+def test_doctor_quick_excludes_failed_probes_from_latency(cli, monkeypatch, capsys):
+    samples = iter([{"state": "timeout", "total_ms": 8000},
+                    {"state": "ready", "total_ms": 10}, {"state": "ready", "total_ms": 20}])
+    monkeypatch.setattr(ux, "public_probe", lambda: next(samples))
+    monkeypatch.setattr(ux, "route_probe", lambda *a: {"state": "failed"})
+
+    def upload(slot, paced):
+        assert not paced
+        return {"state": "http_error", "stage": "response", "http_status": 408, "paced": paced}
+
+    monkeypatch.setitem(cli, "diagnostic_upload", upload)
+    assert cli["main"](["doctor", "--quick", "--json"]) == 1
+    output = capsys.readouterr()
+    report = json.loads(output.out)
+    assert report["latency"]["public_https_median_ms"]["total_ms"] == 15
+    assert report["latency"]["https_ready"] == 2 and report["latency"]["route_check_median_ms"] is None
+    assert len(report["uploads"]) == 1 and report["uploads"][0]["http_status"] == 408
+    assert "0/3 ready, median) unavailable" in output.err
+    assert "timed out reading the upload" in output.err
+
+
 def test_bridge_and_intermittent_failure(cli, monkeypatch, tmp_path):
     monkeypatch.setattr(ux, "doctor", lambda *a, **kw: {
         "kind": "doctor", "checks": [{"code": "relay_ready"}]})

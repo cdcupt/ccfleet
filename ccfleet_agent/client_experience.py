@@ -1993,10 +1993,28 @@ def connection_diagnostic(args, client):
     return int(any(s["states"].get("ready", 0) != args.samples for s in summary.values()))
 
 
-def _diagnosis(report):
+def _latency(samples):
+    """Medians for successful probes. HTTPS milestones are cumulative from request start."""
+    public = [s["public_https"] for s in samples if s["public_https"]["state"] == "ready"]
+    routes = [s["configured_route"]["elapsed_ms"] for s in samples
+              if s["configured_route"]["state"] == "ready"]
+    milestones = {}
+    for key in MILESTONES:
+        values = [row[key] for row in public if row.get(key) is not None]
+        milestones[key] = round(statistics.median(values), 1) if values else None
+    return {"public_https_median_ms": milestones, "https_ready": len(public),
+            "route_check_median_ms": statistics.median(routes) if routes else None,
+            "route_ready": len(routes)}
+
+
+def _ms(value):
+    return f"{value:g} ms" if value is not None else "unavailable"
+
+
+def _diagnosis(report, local):
     """Return only local, fixed advice. A passing sample cannot explain a past failure."""
     findings = []
-    checks = report.get("local", {}).get("checks", [])
+    checks = local.get("checks", [])
     for check in checks:
         if check["state"] != "pass" and check["code"] != "gateway_unavailable":
             findings.append(check["advice"])
@@ -2024,7 +2042,8 @@ def _diagnosis(report):
         elif status in (429, 503):
             findings.append("The gateway reported limited capacity. Retry the diagnostic later.")
         elif status == 408:
-            findings.append("The gateway timed out reading the upload. Check upstream bandwidth.")
+            findings.append("The gateway timed out reading the upload. Check upstream bandwidth "
+                            "and compare runs on your usual and VPN routes if permitted.")
         elif probe["stage"] == "stream":
             findings.append("The test stream was incomplete or invalid. Check proxy buffering "
                             "and connection drops.")
@@ -2051,9 +2070,11 @@ def diagnose(args, client, version, callbacks, upload, root):
     def say(message):
         print(message, file=stream, flush=True)
 
+    is_doctor = args.command == "doctor"
+    destination = None
     if args.export:
         destination = Path(args.export).expanduser()
-    else:
+    elif not is_doctor:
         # mkdir(parents=True) would create a new credential root with the default
         # umask, causing the client's owner-only profile checks to fail.
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -2068,16 +2089,17 @@ def diagnose(args, client, version, callbacks, upload, root):
                                       "Use --export FILE to save the report elsewhere.")
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         destination = folder / f"ccfleet-diagnose-{stamp}.json"
-    if destination.exists() or destination.is_symlink():
+    if destination is not None and (destination.exists() or destination.is_symlink()):
         raise ExperienceError("choose a new report filename; existing files are never replaced")
     report = {"schema": 1, "scope": "ccfleet_diagnose", "client_version": version,
               "started_utc": utc_now(), "model_requests": 0, "samples": [], "uploads": [],
               "selection": "explicit_slot" if args.slot else "client_default",
               "quick": args.quick, "interrupted": False}
     say(f"CCFleet {version} · Checking local Claude and your selected route. No model calls.")
+    local = {"kind": "doctor", "checks": [], "privacy": [], "ok": False}
     try:
-        local = safe_report(doctor(callbacks, slot=args.slot))
-        report["local"] = local
+        local = safe_report(doctor(callbacks, slot=args.slot,
+                                   privacy=getattr(args, "privacy", False)))
         say(render_report(local))
         for index in range(3):
             public = timed(public_probe)
@@ -2096,6 +2118,9 @@ def diagnose(args, client, version, callbacks, upload, root):
                 status = f" HTTP {probe['http_status']}" if "http_status" in probe else ""
                 say(f"{probe['at_utc']}  {probe['stage']}  {probe['state']}{status} "
                     f"({probe['elapsed_ms']} ms)")
+                if "first_event_ms" in probe:
+                    say(f"  First stream event {_ms(probe['first_event_ms'])} from upload start"
+                        f" · Event gap {_ms(probe.get('event_gap_ms'))}")
                 if probe["state"] != "ready":
                     break
         else:
@@ -2103,8 +2128,19 @@ def diagnose(args, client, version, callbacks, upload, root):
     except KeyboardInterrupt:
         report["interrupted"] = True
     report["finished_utc"] = utc_now()
-    report["findings"] = _diagnosis(report)
-    local = report.get("local", {})
+    if is_doctor:
+        report.update(local)  # Preserve doctor's top-level local checks and privacy fields.
+    else:
+        report["local"] = local
+    latency = report["latency"] = _latency(report["samples"])
+    https = latency["public_https_median_ms"]
+    say(f"Public HTTPS latency ({latency['https_ready']}/3 ready, median from request start)\n"
+        f"  DNS {_ms(https['dns_done_ms'])} · TCP {_ms(https['tcp_connected_ms'])} · "
+        f"TLS {_ms(https['tls_ready_ms'])} · First byte {_ms(https['first_byte_ms'])} · "
+        f"Total {_ms(https['total_ms'])}")
+    say(f"Selected route readiness check ({latency['route_ready']}/3 ready, median) "
+        f"{_ms(latency['route_check_median_ms'])}")
+    report["findings"] = _diagnosis(report, local)
     report["ok"] = (not report["interrupted"] and local.get("ok") is True
                     and len(report["samples"]) == 3
                     and all(row[k]["state"] == "ready" for row in report["samples"]
@@ -2116,12 +2152,17 @@ def diagnose(args, client, version, callbacks, upload, root):
     for finding in report["findings"]:
         say("• " + finding)
     say("These checks cover this window only. They do not test model generation.")
-    try:
-        write_report(report, destination)
-    except OSError:
-        print("Could not save the report. Use --export with a new writable path.", file=sys.stderr)
-        return 2
-    say(f"Private report saved to {destination}. Review before sharing. Report not uploaded.")
+    if destination is not None:
+        try:
+            write_report(report, destination)
+        except OSError:
+            print("Could not save the report. Use --export with a new writable path.",
+                  file=sys.stderr)
+            return 2
+        if is_doctor:
+            say("Private report saved.")
+        else:
+            say(f"Private report saved to {destination}. Review before sharing.")
     if args.json:
         print(json.dumps(report, allow_nan=False, sort_keys=True))
     return 130 if report["interrupted"] else int(not report["ok"])
