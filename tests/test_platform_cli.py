@@ -182,7 +182,15 @@ def test_help_describes_local_background_and_explicit_remote(platform, capsys):
     assert "--background" in text and "terminal exits" in text
 
 
-def test_doctor_json_and_private_export_never_include_raw_identity(platform, monkeypatch, capsys):
+@pytest.fixture
+def doctor_network(monkeypatch):
+    monkeypatch.setattr(client_experience.time, "sleep", lambda _: None)
+    monkeypatch.setattr(client_experience, "public_probe", lambda: {"state": "ready"})
+    monkeypatch.setattr(client_experience, "route_probe", lambda *a: {"state": "ready"})
+
+
+def test_doctor_json_and_private_export_never_include_raw_identity(platform, monkeypatch, capsys,
+                                                                  doctor_network):
     monkeypatch.setenv("PRIVATE_ENV_FIXTURE", PRIVATE)
     monkeypatch.setitem(platform.scope, "project_files", lambda: pytest.fail("project scan"))
     monkeypatch.setitem(platform.scope, "live_files", lambda: pytest.fail("filesystem mount"))
@@ -200,7 +208,8 @@ def test_doctor_json_and_private_export_never_include_raw_identity(platform, mon
 
 
 @pytest.mark.parametrize("failure", ["device", "relay", "settings", "native"])
-def test_diagnostic_failures_are_fixed_categories_not_raw_errors(platform, monkeypatch, capsys, failure):
+def test_diagnostic_failures_are_fixed_categories_not_raw_errors(platform, monkeypatch, capsys,
+                                                                failure, doctor_network):
     def fail(*args, **kwargs):
         raise platform.cli["CliError"](PRIVATE + " /private/person/home", status=403)
 
