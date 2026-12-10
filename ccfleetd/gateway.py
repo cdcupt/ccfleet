@@ -48,15 +48,16 @@ def _read_body(handler, size: int, clock) -> bytes:
     reason = "read_error"
     try:
         while len(data) < size:
-            # Only received bytes earn time beyond the original total deadline.
-            budget = min(BODY_MAX_SECONDS, BODY_TOTAL_SECONDS + len(data) // BODY_PROGRESS_BYTES)
-            deadline = started + budget
+            # A slow transfer can keep making progress far below 64 KiB/s.
+            # Both deadlines are anchored at admission, including after progress.
+            progressing = len(data) >= BODY_PROGRESS_BYTES
+            deadline = started + (BODY_MAX_SECONDS if progressing else BODY_TOTAL_SECONDS)
             now = clock()
             remaining = deadline - now
             if remaining <= 0:
                 reason = "total_timeout"
                 raise TimeoutError
-            idle = BODY_RESUME_SECONDS if len(data) >= BODY_PROGRESS_BYTES else BODY_IDLE_SECONDS
+            idle = BODY_RESUME_SECONDS if progressing else BODY_IDLE_SECONDS
             idle = max(idle, started + startup - now)
             handler.connection.settimeout(min(idle, remaining))
             # read1 makes at most one raw read, so each chunk checks the deadline.

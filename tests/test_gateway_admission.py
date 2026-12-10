@@ -371,7 +371,7 @@ def test_progressing_body_can_span_multiple_idle_windows():
 
 
 def test_received_bytes_earn_longer_idle_and_total_windows(monkeypatch, caplog):
-    # Scale bytes down so each small read earns 16 seconds of transfer time.
+    # Scale the progress threshold down to exercise both windows in small reads.
     monkeypatch.setattr(gateway, "BODY_PROGRESS_BYTES", 1)
     elapsed, timeouts = 0, []
 
@@ -421,9 +421,24 @@ def test_large_upload_can_start_late_then_pause_after_one_tls_record():
     handler = SimpleNamespace(connection=SimpleNamespace(settimeout=timeouts.append),
                               rfile=SimpleNamespace(read1=read1))
     assert len(gateway._read_body(handler, 1041603, lambda: elapsed)) == 1041603
-    # Startup grace is anchored at admission. After 64 KiB the remaining total
-    # budget (121 - 85) bounds the ordinary 60-second idle window.
-    assert timeouts[:3] == [90, 50, 36]
+    # Startup grace is anchored at admission. After 64 KiB, the remaining
+    # five-minute budget allows the ordinary 60-second idle window.
+    assert timeouts[:3] == [90, 50, 60]
+
+
+def test_slow_progress_can_finish_past_two_minutes():
+    elapsed, waits = 0, []
+
+    def read1(size):
+        nonlocal elapsed
+        assert 40 <= waits[-1]
+        elapsed += 40
+        return b"x" * min(65536, size)
+
+    handler = SimpleNamespace(connection=SimpleNamespace(settimeout=waits.append),
+                              rfile=SimpleNamespace(read1=read1))
+    assert len(gateway._read_body(handler, 347849, lambda: elapsed)) == 347849
+    assert elapsed == 240
 
 
 @pytest.mark.parametrize(("size", "first_wait"), [
