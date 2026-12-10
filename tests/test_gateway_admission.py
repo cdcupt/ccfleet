@@ -370,8 +370,47 @@ def test_progressing_body_can_span_multiple_idle_windows():
     assert timeouts[-2:] == [15, 15]
 
 
-@pytest.mark.parametrize("cause", ["idle", "total", "eof"])
-def test_incomplete_upload_returns_408_and_releases_admission(scenario, monkeypatch, cause):
+def test_received_bytes_earn_longer_idle_and_total_windows(monkeypatch, caplog):
+    # Scale bytes down so each small read earns 16 seconds of transfer time.
+    monkeypatch.setattr(gateway, "BODY_PROGRESS_BYTES", 1)
+    elapsed, timeouts = 0, []
+
+    def read1(size):
+        nonlocal elapsed
+        interval = 5 if elapsed == 0 else 40
+        assert interval <= timeouts[-1]
+        elapsed += interval
+        return b"x" * min(16, size)
+
+    handler = SimpleNamespace(connection=SimpleNamespace(settimeout=timeouts.append),
+                              rfile=SimpleNamespace(read1=read1))
+    assert gateway._read_body(handler, 64, lambda: elapsed) == b"x" * 64
+    assert elapsed == 125 and timeouts == [30, 60, 60, 60, 15]
+
+    # Even a fast start cannot earn more time than the hard cap.
+    monkeypatch.setattr(gateway, "BODY_MAX_SECONDS", 125)
+    elapsed = 0
+    with pytest.raises(TimeoutError):
+        gateway._read_body(handler, 65, lambda: elapsed)
+    assert "reason=total_timeout received_bytes=64 expected_bytes=65 elapsed_ms=125000" in caplog.text
+
+
+def test_socket_error_logs_transfer_counts_without_socket_details(caplog):
+    def reset(_size):
+        raise ConnectionResetError("PRIVATE_PEER_DETAILS")
+
+    handler = SimpleNamespace(connection=SimpleNamespace(settimeout=lambda _: None),
+                              rfile=SimpleNamespace(read1=reset))
+    with pytest.raises(ConnectionResetError):
+        gateway._read_body(handler, 24, lambda: 0)
+    assert "reason=read_error received_bytes=0 expected_bytes=24 elapsed_ms=0" in caplog.text
+    assert "PRIVATE_PEER_DETAILS" not in caplog.text
+
+
+@pytest.mark.parametrize(("cause", "reason"), [("idle", "idle_timeout"),
+                                              ("total", "total_timeout"), ("eof", "early_eof")])
+def test_incomplete_upload_returns_408_and_releases_admission(scenario, monkeypatch, caplog,
+                                                              cause, reason):
     if cause == "idle":
         monkeypatch.setattr(gateway, "BODY_IDLE_SECONDS", 0.15)
     elif cause == "total":
@@ -385,10 +424,16 @@ def test_incomplete_upload_returns_408_and_releases_admission(scenario, monkeypa
             reply.extend(chunk)
         headers, body = reply.split(b"\r\n\r\n", 1)
         assert headers.split()[1] == b"408"
-        assert json.loads(body)["error"]["message"] == "The model request body did not arrive."
+        assert b"x-should-retry: true" in headers.lower() and b"retry-after: 1" in headers.lower()
+        error = json.loads(body)["error"]
+        assert error["message"] == "The model request body did not arrive."
+        assert error["code"] == "gateway_upload_incomplete"
+        assert f"reason={reason} received_bytes=1 expected_bytes=" in caplog.text
+        assert scenario.key["key_token"] not in caplog.text
     assert_empty(scenario)
     assert not scenario.pool.attempts
     assert request(scenario)[0] == 200
+    assert len(scenario.pool.requests) == 1
 
 
 def test_diagnostic_stream_verifies_upload_and_never_dispatches(scenario):

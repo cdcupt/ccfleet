@@ -29,6 +29,9 @@ DIAGNOSTIC_PATH = "/api/gateway/diagnose"
 PROBE_BYTES = 1024 * 1024
 BODY_IDLE_SECONDS = 30
 BODY_TOTAL_SECONDS = 120
+BODY_PROGRESS_BYTES = 64 * 1024
+BODY_RESUME_SECONDS = 60
+BODY_MAX_SECONDS = 300
 MAX_CACHE = 4096
 AFFINITY_TTL = 24 * 3600
 log = logging.getLogger(__name__)
@@ -36,25 +39,43 @@ log = logging.getLogger(__name__)
 
 def _read_body(handler, size: int, clock) -> bytes:
     """Allow progress across idle windows without holding admission indefinitely."""
-    deadline = clock() + BODY_TOTAL_SECONDS
+    started = clock()
     data = bytearray()
+    reason = "read_error"
     try:
         while len(data) < size:
+            # Earn one extra second per 64 KiB received. A large Content-Length
+            # alone cannot extend either the idle window or the total deadline.
+            budget = min(BODY_MAX_SECONDS, BODY_TOTAL_SECONDS + len(data) // BODY_PROGRESS_BYTES)
+            deadline = started + budget
             remaining = deadline - clock()
             if remaining <= 0:
+                reason = "total_timeout"
                 raise TimeoutError
-            handler.connection.settimeout(min(BODY_IDLE_SECONDS, remaining))
+            idle = BODY_RESUME_SECONDS if len(data) >= BODY_PROGRESS_BYTES else BODY_IDLE_SECONDS
+            handler.connection.settimeout(min(idle, remaining))
             # read1 makes at most one raw read, so each chunk checks the deadline.
-            chunk = handler.rfile.read1(min(65536, size - len(data)))
+            try:
+                chunk = handler.rfile.read1(min(65536, size - len(data)))
+            except (socket.timeout, TimeoutError):
+                reason = "total_timeout" if clock() >= deadline else "idle_timeout"
+                raise
             if not chunk:
+                reason = "early_eof"
                 raise EOFError
-            if clock() >= deadline:
-                raise TimeoutError
             data.extend(chunk)
+            if clock() >= deadline:
+                reason = "total_timeout"
+                raise TimeoutError
         return bytes(data)
+    except (OSError, EOFError):
+        log.warning("gateway upload incomplete reason=%s received_bytes=%d expected_bytes=%d "
+                    "elapsed_ms=%d", reason, len(data), size, int((clock() - started) * 1000))
+        raise
     finally:
         # Leave the write side open for a structured timeout response.
-        handler.connection.settimeout(15)
+        with contextlib.suppress(OSError):
+            handler.connection.settimeout(15)
 
 
 def _diagnostic_stream(handler, raw: bytes) -> None:
@@ -102,7 +123,8 @@ def check_json_complexity(raw: bytes) -> None:
             raise ValueError("JSON contains too many structured values")
 
 
-def model_error(handler, status: int, message: str, *, code: str = "") -> None:
+def model_error(handler, status: int, message: str, *, code: str = "",
+                retry_upload: bool = False) -> None:
     handler.close_connection = True
     category = {400: "invalid_request_error", 401: "authentication_error",
                 403: "permission_error", 413: "request_too_large",
@@ -116,7 +138,10 @@ def model_error(handler, status: int, message: str, *, code: str = "") -> None:
     handler.send_header("Cache-Control", "no-store")
     handler.send_header("Connection", "close")
     handler.send_header("Content-Length", str(len(raw)))
-    if getattr(handler, "_gateway_native_no_retry", False):
+    if retry_upload:
+        handler.send_header("x-should-retry", "true")
+        handler.send_header("Retry-After", "1")
+    elif getattr(handler, "_gateway_native_no_retry", False):
         handler.send_header("x-should-retry", "false")
     if status == 503 or (status == 429 and getattr(handler, "_trial_busy", False)):
         handler.send_header("Retry-After", "3")
@@ -609,7 +634,8 @@ class GatewayRuntime:
             except (OSError, EOFError):
                 # A disconnected peer may no longer accept even the headers.
                 with contextlib.suppress(OSError):
-                    model_error(handler, 408, "The model request body did not arrive.")
+                    model_error(handler, 408, "The model request body did not arrive.",
+                                code="gateway_upload_incomplete", retry_upload=True)
                 return
             if diagnostic:
                 with contextlib.suppress(OSError):
