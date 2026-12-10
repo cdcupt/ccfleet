@@ -240,7 +240,8 @@ def test_full_shell_commands_survive_as_literal_escaped_code(relative, commands)
     ("docs/design.html", 4, "7f419e01e1cc8c555781096ad52e2c6b3cdb122d828a16e0801be29e047efb2b"),
     # 2026-11-25: add the default and slot-specific doctor connection commands.
     # 2026-12-08: add ccfleet diagnose and retain all 14 previous examples.
-    ("docs/local-relay.html", 15, "3e2fd22a1d08356abbf3e3278a1b0cc4c10ccddd29c9b5b66f89914f277538b3"),
+    # 2026-12-10: run the full diagnosis with ccfleet doctor.
+    ("docs/local-relay.html", 15, "f153f5a741d925c2c29da1621a091394257591cfd9116dc6061eb140a7a6a0b0"),
     ("docs/project-workspaces.html", 3, "317c27a538029b692b4cdaaa520af134b11b819b743c0933d632331887b3e6a8"),
     ("docs/tunnel.html", 8, "d5068c44dd70fc6f7dc50e6ffd9d8abae4f0fb160ab3917aedd732558743e492"),
 ])
