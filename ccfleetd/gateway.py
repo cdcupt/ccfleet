@@ -28,6 +28,8 @@ RETRY_STATUSES = frozenset({401, 403, 409, 429, 502, 503, 504, 529})
 DIAGNOSTIC_PATH = "/api/gateway/diagnose"
 PROBE_BYTES = 1024 * 1024
 BODY_IDLE_SECONDS = 30
+BODY_LARGE_BYTES = 256 * 1024
+BODY_STARTUP_SECONDS = 90
 BODY_TOTAL_SECONDS = 120
 BODY_PROGRESS_BYTES = 64 * 1024
 BODY_RESUME_SECONDS = 60
@@ -40,19 +42,22 @@ log = logging.getLogger(__name__)
 def _read_body(handler, size: int, clock) -> bytes:
     """Allow progress across idle windows without holding admission indefinitely."""
     started = clock()
+    # Give a large authenticated POST time to start; this window never resets.
+    startup = BODY_STARTUP_SECONDS if size >= BODY_LARGE_BYTES else BODY_IDLE_SECONDS
     data = bytearray()
     reason = "read_error"
     try:
         while len(data) < size:
-            # Earn one extra second per 64 KiB received. A large Content-Length
-            # alone cannot extend either the idle window or the total deadline.
+            # Only received bytes earn time beyond the original total deadline.
             budget = min(BODY_MAX_SECONDS, BODY_TOTAL_SECONDS + len(data) // BODY_PROGRESS_BYTES)
             deadline = started + budget
-            remaining = deadline - clock()
+            now = clock()
+            remaining = deadline - now
             if remaining <= 0:
                 reason = "total_timeout"
                 raise TimeoutError
             idle = BODY_RESUME_SECONDS if len(data) >= BODY_PROGRESS_BYTES else BODY_IDLE_SECONDS
+            idle = max(idle, started + startup - now)
             handler.connection.settimeout(min(idle, remaining))
             # read1 makes at most one raw read, so each chunk checks the deadline.
             try:

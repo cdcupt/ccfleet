@@ -407,6 +407,44 @@ def test_socket_error_logs_transfer_counts_without_socket_details(caplog):
     assert "PRIVATE_PEER_DETAILS" not in caplog.text
 
 
+def test_large_upload_can_start_late_then_pause_after_one_tls_record():
+    elapsed, timeouts = 0, []
+    deliveries = iter([(40, 16384), (45, 49152), (10, 65536)])
+
+    def read1(size):
+        nonlocal elapsed
+        delay, count = next(deliveries, (0, 65536))
+        assert delay < timeouts[-1]
+        elapsed += delay
+        return b"x" * min(count, size)
+
+    handler = SimpleNamespace(connection=SimpleNamespace(settimeout=timeouts.append),
+                              rfile=SimpleNamespace(read1=read1))
+    assert len(gateway._read_body(handler, 1041603, lambda: elapsed)) == 1041603
+    # Startup grace is anchored at admission. After 64 KiB the remaining total
+    # budget (121 - 85) bounds the ordinary 60-second idle window.
+    assert timeouts[:3] == [90, 50, 36]
+
+
+@pytest.mark.parametrize(("size", "first_wait"), [
+    (gateway.BODY_LARGE_BYTES - 1, 30), (gateway.BODY_LARGE_BYTES, 90),
+])
+def test_startup_timeout_stays_bounded_with_zero_bytes(size, first_wait, caplog):
+    elapsed, timeouts = 0, []
+
+    def stall(_size):
+        nonlocal elapsed
+        elapsed += timeouts[-1]
+        raise socket.timeout
+
+    handler = SimpleNamespace(connection=SimpleNamespace(settimeout=timeouts.append),
+                              rfile=SimpleNamespace(read1=stall))
+    with pytest.raises(socket.timeout):
+        gateway._read_body(handler, size, lambda: elapsed)
+    assert timeouts == [first_wait, 15]
+    assert f"reason=idle_timeout received_bytes=0 expected_bytes={size}" in caplog.text
+
+
 @pytest.mark.parametrize(("cause", "reason"), [("idle", "idle_timeout"),
                                               ("total", "total_timeout"), ("eof", "early_eof")])
 def test_incomplete_upload_returns_408_and_releases_admission(scenario, monkeypatch, caplog,
