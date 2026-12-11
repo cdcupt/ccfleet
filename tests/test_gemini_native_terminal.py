@@ -1406,3 +1406,26 @@ def test_slot_rejects_unlisted_models_even_in_a_paired_session():
     with pytest.raises(ValueError, match="unavailable"):
         bridge._transport()
     assert bridge.submitted == 0 and bridge.turn is None
+
+
+@pytest.mark.parametrize("family,level,expected", [
+    ("gemini-4-neon", "MEDIUM", "gemini-4-neon-medium"),
+    ("gemini-4-neon", "EXTRA_HIGH", "gemini-4-neon-xhigh"),
+    ("gemini-4-neon-medium", None, "gemini-4-neon-medium"),
+    ("ccfleet-gemini-pro-orchestrator-neon", None, "gemini-pro-orchestrator-neon"),
+])
+def test_stock_desktop_picker_routes_its_selected_effort(tmp_path, monkeypatch, family, level, expected):
+    desktop = terminal.Desktop([], tmp_path, tmp_path)
+    desktop.models = ("gemini-4-neon-medium", "gemini-4-neon-xhigh", "gemini-pro-orchestrator-neon")
+    session = FakeSession()
+    monkeypatch.setattr(desktop, "_connect", lambda: session)
+    body = desktop_body()
+    body["generationConfig"] = {"thinkingConfig": {"includeThoughts": True, "thinkingLevel": level}}
+    try:
+        desktop.dispatch(f"/v1beta/models/{family}:streamGenerateContent?alt=sse", body)
+        assert session.paths == [f"/v1beta/models/{expected}:streamGenerateContent"]
+        body["generationConfig"]["thinkingConfig"]["thinkingLevel"] = "LOW"
+        with pytest.raises(ValueError, match="offered by the slot"):
+            desktop.dispatch("/v1beta/models/gemini-4-neon:streamGenerateContent", body)
+    finally:
+        desktop.close()

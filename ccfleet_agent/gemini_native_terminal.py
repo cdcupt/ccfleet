@@ -944,6 +944,33 @@ def desktop_profile() -> Path:
     return Path.home() / ".config" / "ccfleet" / "antigravity-desktop"
 
 
+def desktop_picker_id(model: str) -> str:
+    # The stock Orchestrator row runs its own local planning flow. Advertise the
+    # slot's Orchestrator as a gateway model so the slot handles that whole turn.
+    return "ccfleet-" + model if model.startswith("gemini-pro-orchestrator") else model
+
+
+def selected_desktop_model(model: str, body: dict, models: tuple) -> str:
+    # Stock Gemini rows put the family in the URL and effort in the GenAI body.
+    # Custom gateway rows send their exact picker ID, without a separate effort.
+    if model in models:
+        return model
+    for candidate in models:
+        if desktop_picker_id(candidate) == model:
+            return candidate
+    config = body.get("generationConfig", {})
+    thinking = config.get("thinkingConfig") if isinstance(config, dict) else None
+    level = thinking.get("thinkingLevel") if isinstance(thinking, dict) else None
+    if isinstance(level, str):
+        effort = level.lower()
+        if effort in ("extra", "extra_high", "extra-high"):
+            effort = "xhigh"
+        selected = f"{model}-{effort}"
+        if selected in models:
+            return selected
+    raise ValueError("choose a model offered by the slot")
+
+
 def desktop_environment(profile: Path, scratch: Path, url: str, key: str, models: tuple) -> dict:
     """Google's desktop app reaches a local gateway through its own variables."""
     env = {
@@ -962,7 +989,7 @@ def desktop_environment(profile: Path, scratch: Path, url: str, key: str, models
             "AGY_LLM_GATEWAY_URL": url,
             "AGY_LLM_GATEWAY_API_KEY": key,
             "AGY_LLM_GATEWAY_WIRE_PROTOCOL": "genai",
-            "AGY_LLM_GATEWAY_MODELS": ",".join(models),
+            "AGY_LLM_GATEWAY_MODELS": ",".join(desktop_picker_id(m) for m in models),
             "NO_PROXY": "localhost,127.0.0.1",
             "no_proxy": "localhost,127.0.0.1",
             "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
@@ -1226,7 +1253,9 @@ class Desktop:
             require(not key, "the desktop chat did not supply a text prompt")
             return sse({"text": AUX_TEXT})
         require(bool(key), "desktop request has no valid conversation identifier")
-        require(not self.models or route[1] in self.models, "choose a model offered by the slot")
+        if self.models:
+            model = selected_desktop_model(route[1], body, self.models)
+            path = f"/v1beta/models/{model}:streamGenerateContent"
         if continuation:
             with self.binding:
                 session = self.session
