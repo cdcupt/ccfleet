@@ -2260,10 +2260,12 @@ def _owner_usage_panel(report: Mapping[str, Any]) -> str:
 _ADMIN_TAB_LIMIT = 50
 _ADMIN_TAB_RULES = "\n".join(
     f"#admin-usage-acct-{i}:checked ~ .admin-acct-tabs label[for='admin-usage-acct-{i}'] {{"
-    "border-color:var(--acc);background:var(--acc-soft);color:var(--ink);"
-    "box-shadow:0 0 0 1px var(--acc-line);}\n"
+    "background:var(--acc-soft);color:var(--ink);opacity:1;"
+    "box-shadow:inset 3px 0 0 var(--acc);}\n"
     f"#admin-usage-acct-{i}:checked ~ .admin-acct-tabs label[for='admin-usage-acct-{i}'] "
     ".admin-acct-dot {background:var(--acc);}\n"
+    f"#admin-usage-acct-{i}:checked ~ .admin-acct-tabs label[for='admin-usage-acct-{i}'] "
+    ".admin-acct-tab-name {font-weight:700;}\n"
     f"#admin-usage-acct-{i}:checked ~ .admin-measured-list "
     f".admin-measured-row[data-acct-idx='{i}'] {{display:block;}}"
     for i in range(_ADMIN_TAB_LIMIT)
@@ -2311,31 +2313,38 @@ ADMIN_USAGE_CSS = """
 }
 .admin-acct-tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
   margin: 0 0 18px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--rule-soft);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+  overflow: hidden;
+  max-height: 292px;
+  overflow-y: auto;
 }
 .admin-acct-tab {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 13px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  background: var(--surface-subtle);
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--rule-soft);
+  background: transparent;
   cursor: pointer;
   min-width: 0;
-  max-width: 100%;
-  transition: border-color .15s var(--ease), background-color .15s var(--ease);
+  transition: background-color .14s var(--ease), box-shadow .14s var(--ease);
+}
+.admin-acct-tab:last-child {
+  border-bottom: 0;
 }
 .admin-acct-tab:hover {
-  border-color: var(--acc-line);
-  background: var(--panel);
+  background: var(--surface-subtle);
+  opacity: 1;
 }
 .admin-acct-tab.is-empty {
-  opacity: .72;
+  opacity: .68;
 }
 .admin-acct-dot {
   width: 7px;
@@ -2345,23 +2354,40 @@ ADMIN_USAGE_CSS = """
   flex: none;
 }
 .admin-acct-tab-main {
+  flex: 1 1 auto;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
   min-width: 0;
 }
 .admin-acct-tab-name {
   font-size: 13.5px;
-  font-weight: 640;
+  font-weight: 600;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 .admin-acct-tab-meta {
-  font-size: 12px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-left: auto;
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
-  white-space: nowrap;
+}
+.admin-acct-tab-tok {
+  color: var(--slot-assigned);
+  font-weight: 640;
+}
+.admin-acct-tab-usd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--acc);
+  font-weight: 630;
 }
 .admin-measured-list {
   display: block;
@@ -2398,7 +2424,7 @@ ADMIN_USAGE_CSS = """
 .admin-measured-metrics {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 4px 12px;
   margin-left: auto;
   max-width: 100%;
@@ -2410,9 +2436,23 @@ ADMIN_USAGE_CSS = """
   font-size: 14px;
 }
 .admin-measured-usd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--acc);
   font-weight: 650;
   font-size: 14px;
+}
+#admin-measured-usage .usage-badge {
+  margin-left: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--acc-line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 560;
+  line-height: 1.4;
 }
 .admin-measured-empty {
   color: var(--muted);
@@ -2433,7 +2473,10 @@ ADMIN_USAGE_CSS = """
     padding: 16px 14px;
   }
   .admin-acct-tab {
-    flex: 1 1 100%;
+    padding: 9px 12px;
+  }
+  .admin-acct-tab-meta {
+    margin-left: 0;
   }
   .admin-measured-summary {
     padding: 11px 12px;
@@ -2483,7 +2526,10 @@ def admin_usage_panel(report: Mapping[str, Any]) -> str:
                 f'<span class="admin-measured-tokens">{tok_html}{unit}</span>'
                 f'<span class="admin-measured-usd">{usd_html}</span>'
             )
-            tab_meta = f"{tok_html} · {usd_html}"
+            tab_meta = (
+                f'<span class="admin-acct-tab-tok">{tok_html}{unit}</span>'
+                f'<span class="admin-acct-tab-usd">{usd_html}</span>'
+            )
             tab_cls = "admin-acct-tab"
             status_block = (
                 f'<div class="admin-measured-status">{status_html}</div>'
@@ -2493,7 +2539,7 @@ def admin_usage_panel(report: Mapping[str, Any]) -> str:
             body = f"{status_block}{detail_html}"
         else:
             metrics = f'<span class="admin-measured-empty">{no_use_tag}</span>'
-            tab_meta = no_use_tag
+            tab_meta = f'<span class="admin-measured-empty">{no_use_tag}</span>'
             tab_cls = "admin-acct-tab is-empty"
             body = f'<p class="admin-measured-empty">{no_use_body}</p>'
         if idx < _ADMIN_TAB_LIMIT:
