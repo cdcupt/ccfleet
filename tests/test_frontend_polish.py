@@ -105,7 +105,7 @@ def test_usage_trend_renders_smooth_curve_bars_and_preserves_gaps():
     assert "Today" in html
 
 
-def test_admin_usage_panel_expands_active_accounts_and_shows_fleet_curve_for_multi_account():
+def test_admin_usage_panel_provides_per_account_selector_without_fleet_aggregate():
     daily = [
         None,
         None,
@@ -171,11 +171,13 @@ def test_admin_usage_panel_expands_active_accounts_and_shows_fleet_curve_for_mul
         ],
     }
     html = usersite.admin_usage_panel(report)
-    assert html.count('<details class="admin-measured-row" open>') == 2
-    assert html.count('<details class="admin-measured-row">') == 1
+    assert 'class="admin-acct-tabs"' in html
+    assert html.count('class="admin-acct-radio"') == 3
+    assert 'id="admin-usage-acct-0" checked' in html
+    assert html.count('class="admin-measured-row"') == 3
     assert html.count('class="usage-trend"') == 2
-    assert html.count('class="usage-trend-fleet"') == 1
-    assert "Fleet daily usage" in html
+    assert "usage-trend-fleet" not in html
+    assert "Fleet daily usage" not in html
 
 
 def test_status_page_has_platform_wide_diagnosis_and_resource_progress_bars(store, cfg):

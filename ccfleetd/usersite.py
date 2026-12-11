@@ -2257,10 +2257,22 @@ def _owner_usage_panel(report: Mapping[str, Any]) -> str:
     )
 
 
+_ADMIN_TAB_LIMIT = 50
+_ADMIN_TAB_RULES = "\n".join(
+    f"#admin-usage-acct-{i}:checked ~ .admin-acct-tabs label[for='admin-usage-acct-{i}'] {{"
+    "border-color:var(--acc);background:var(--acc-soft);color:var(--ink);"
+    "box-shadow:0 0 0 1px var(--acc-line);}\n"
+    f"#admin-usage-acct-{i}:checked ~ .admin-acct-tabs label[for='admin-usage-acct-{i}'] "
+    ".admin-acct-dot {background:var(--acc);}\n"
+    f"#admin-usage-acct-{i}:checked ~ .admin-measured-list "
+    f".admin-measured-row[data-acct-idx='{i}'] {{display:block;}}"
+    for i in range(_ADMIN_TAB_LIMIT)
+)
+
 ADMIN_USAGE_CSS = """
 #admin-measured-usage {
   margin: 0 0 28px;
-  padding: 24px 26px;
+  padding: 22px 24px;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   background: var(--panel);
@@ -2273,8 +2285,8 @@ ADMIN_USAGE_CSS = """
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 10px 20px;
-  margin: 0 0 18px;
+  gap: 8px 20px;
+  margin: 0 0 14px;
 }
 .admin-measured-title {
   margin: 0 0 4px;
@@ -2286,63 +2298,84 @@ ADMIN_USAGE_CSS = """
 }
 .admin-measured-note {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 13.5px;
   color: var(--muted);
   line-height: 1.5;
 }
-.admin-fleet-kpis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0 0 18px;
+.admin-acct-radio {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
 }
-.admin-fleet-kpi {
-  padding: 14px 16px;
-  border: 1px solid var(--rule-soft);
-  border-radius: 12px;
+.admin-acct-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.admin-acct-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
   background: var(--surface-subtle);
+  cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
+  transition: border-color .15s var(--ease), background-color .15s var(--ease);
+}
+.admin-acct-tab:hover {
+  border-color: var(--acc-line);
+  background: var(--panel);
+}
+.admin-acct-tab.is-empty {
+  opacity: .72;
+}
+.admin-acct-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rule);
+  flex: none;
+}
+.admin-acct-tab-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
   min-width: 0;
 }
-.admin-fleet-kpi dt {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.admin-fleet-kpi dd {
-  margin: 4px 0 0;
-  font-family: var(--serif);
-  font-size: 26px;
-  font-weight: 500;
-  line-height: 1.15;
+.admin-acct-tab-name {
+  font-size: 13.5px;
+  font-weight: 640;
   color: var(--ink);
-  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.admin-fleet-kpi.kpi-tokens dd { color: var(--slot-assigned); }
-.admin-fleet-kpi.kpi-usd dd { color: var(--acc); }
-.admin-measured-subhead {
-  margin: 20px 0 10px;
+.admin-acct-tab-meta {
   font-size: 12px;
-  font-weight: 680;
-  letter-spacing: .06em;
-  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
+  white-space: nowrap;
 }
 .admin-measured-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: block;
 }
 .admin-measured-row {
-  border: 1px solid var(--rule);
+  display: none;
+  border: 1px solid var(--rule-soft);
   border-radius: 12px;
   background: var(--panel);
   overflow: hidden;
-  transition: border-color .16s var(--ease);
 }
-.admin-measured-row[open] {
-  border-color: var(--acc-line);
-  box-shadow: var(--shadow-sm);
+.admin-measured-row[data-acct-fallback="1"] {
+  display: block;
+  margin-top: 12px;
 }
 .admin-measured-summary {
   display: flex;
@@ -2350,36 +2383,14 @@ ADMIN_USAGE_CSS = """
   align-items: center;
   gap: 6px 14px;
   padding: 13px 16px;
-  cursor: pointer;
-  list-style: none;
-  background: var(--panel);
-}
-.admin-measured-summary::-webkit-details-marker {
-  display: none;
-}
-.admin-measured-summary::before {
-  content: "\\25B8";
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 0.85em;
-  transition: transform 0.15s ease;
-}
-.admin-measured-row[open] > .admin-measured-summary {
   background: var(--surface-subtle);
   border-bottom: 1px solid var(--rule-soft);
-}
-.admin-measured-row[open] > .admin-measured-summary::before {
-  transform: rotate(90deg);
-  color: var(--acc);
-}
-.admin-measured-summary:hover {
-  background: var(--surface-subtle);
 }
 .admin-measured-name {
   flex: 1 1 160px;
   min-width: 0;
-  font-size: 14.5px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 660;
   color: var(--ink);
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -2417,26 +2428,12 @@ ADMIN_USAGE_CSS = """
   font-size: 13px;
   color: var(--muted);
 }
-@media (max-width: 720px) {
-  .admin-fleet-kpis {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-  .admin-fleet-kpi {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 11px 14px;
-  }
-  .admin-fleet-kpi dd {
-    margin: 0;
-    font-size: 21px;
-  }
-}
 @media (max-width: 560px) {
   #admin-measured-usage {
     padding: 16px 14px;
+  }
+  .admin-acct-tab {
+    flex: 1 1 100%;
   }
   .admin-measured-summary {
     padding: 11px 12px;
@@ -2453,102 +2450,29 @@ ADMIN_USAGE_CSS = """
   #admin-measured-usage {
     --slot-assigned: #60a5fa;
   }
-  .admin-measured-row[open] > .admin-measured-summary,
-  .admin-measured-summary:hover {
-    background: var(--surface-subtle);
-  }
 }
-"""
-
-
-def _admin_fleet_overview(accounts: Any, window_start: Any) -> str:
-    """Aggregate daily curve and KPI totals across all measured accounts (admin-only)."""
-    if not isinstance(window_start, str) or len(window_start) != 10:
-        return ""
-    try:
-        first = date.fromisoformat(window_start)
-        dates = [(first + timedelta(days=i)).isoformat() for i in range(WINDOW_DAYS)]
-    except (ValueError, OverflowError):
-        return ""
-    day_tokens: list[Optional[int]] = [None] * WINDOW_DAYS
-    day_usd: list[Optional[float]] = [None] * WINDOW_DAYS
-    total_tokens = 0
-    total_usd = 0.0
-    active_accounts = 0
-    for row in accounts:
-        entry = row.get("entry")
-        if not isinstance(entry, Mapping):
-            continue
-        reference = _public_usage_reference(entry)
-        tok = _public_usage_count((entry.get("tokens") or {}).get("total_tokens"))
-        if tok is not None:
-            total_tokens += tok
-            active_accounts += 1
-        if reference is not None:
-            total_usd += reference["estimated_usd"]
-        daily = entry.get("daily")
-        if not isinstance(daily, list) or len(daily) != WINDOW_DAYS:
-            continue
-        for i, sample in enumerate(daily):
-            if not isinstance(sample, Mapping):
-                continue
-            dtok = _public_usage_count(sample.get("total_tokens"))
-            dusd = sample.get("reference_estimated_usd")
-            if dtok is None or not _public_usage_price_known(
-                {"estimated_usd": dusd, "cost_state": "complete"}
-            ):
-                continue
-            day_tokens[i] = (day_tokens[i] or 0) + dtok
-            day_usd[i] = math.fsum(((day_usd[i] or 0.0), dusd))
-    if not active_accounts:
-        return ""
-    usd_fmt = (
-        "&lt;$0.01" if 0 < total_usd < 0.01 else f"${total_usd:,.2f}"
-    )
-    kpis = (
-        '<dl class="admin-fleet-kpis">'
-        '<div class="admin-fleet-kpi kpi-tokens"><dt>'
-        + label("Fleet 7-day tokens", "全站 7 日总 Token", inline=True)
-        + "</dt><dd>"
-        + _public_usage_token(total_tokens)
-        + "</dd></div>"
-        '<div class="admin-fleet-kpi kpi-usd"><dt>'
-        + label("Opus 5.5 reference USD", "Opus 5.5 参考美元", inline=True)
-        + f"</dt><dd>{usd_fmt}</dd></div>"
-        '<div class="admin-fleet-kpi"><dt>'
-        + label("Active accounts (7d)", "活跃账号（7 日）", inline=True)
-        + f"</dt><dd>{active_accounts} / {len(accounts)}</dd></div>"
-        "</dl>"
-    )
-    chart = ""
-    if active_accounts >= 2 and any(v is not None for v in day_tokens):
-        points = list(zip(dates, day_tokens, day_usd))
-        chart = usage_trend.render(
-            points,
-            label,
-            _public_usage_token,
-            title=label("Fleet daily usage · UTC", "全站每日用量 · UTC", inline=True),
-            wrapper_class="usage-trend-fleet",
-        )
-    return kpis + chart
+""" + "\n" + _ADMIN_TAB_RULES + "\n"
 
 
 def admin_usage_panel(report: Mapping[str, Any]) -> str:
-    accounts = report.get("accounts") or ()
+    accounts = list(report.get("accounts") or ())
     window_start = report.get("window_start_day")
     title = label("Measured 7-day account usage", "近 7 天账号实测用量", inline=True)
     note = label(
-        "Admin view of all Fleet accounts over seven UTC days. Active accounts are expanded below.",
-        "管理员查看全部 Fleet 账号近七个 UTC 日实测用量，下方默认展开活跃账号。", inline=True,
+        "Select an account below to inspect its 7-day daily usage curve and model breakdown.",
+        "选择下方任意账号，查看该账号近七个 UTC 日的每日用量曲线与模型明细。",
+        inline=True,
     )
-    no_use_tag = label("No measured usage", "暂无实测用量", inline=True)
+    no_use_tag = label("No usage", "暂无用量", inline=True)
     no_use_body = label(
         "No measured usage recorded for this account in the current seven UTC days.",
         "该账号在当前七个 UTC 日内暂无实测用量记录。", inline=True,
     )
     unit = label(" tokens", " Token", inline=True)
+    radios = []
+    tabs = []
     rows = []
-    for row in accounts:
+    for idx, row in enumerate(accounts):
         safe_name = escape(str(row.get("name") or ""))
         entry = row.get("entry")
         if entry:
@@ -2559,35 +2483,52 @@ def admin_usage_panel(report: Mapping[str, Any]) -> str:
                 f'<span class="admin-measured-tokens">{tok_html}{unit}</span>'
                 f'<span class="admin-measured-usd">{usd_html}</span>'
             )
+            tab_meta = f"{tok_html} · {usd_html}"
+            tab_cls = "admin-acct-tab"
             status_block = (
                 f'<div class="admin-measured-status">{status_html}</div>'
                 if status_html
                 else ""
             )
             body = f"{status_block}{detail_html}"
-            opened = " open"
         else:
             metrics = f'<span class="admin-measured-empty">{no_use_tag}</span>'
+            tab_meta = no_use_tag
+            tab_cls = "admin-acct-tab is-empty"
             body = f'<p class="admin-measured-empty">{no_use_body}</p>'
-            opened = ""
+        if idx < _ADMIN_TAB_LIMIT:
+            checked = " checked" if idx == 0 else ""
+            radios.append(
+                f'<input class="admin-acct-radio" type="radio" name="admin-usage-acct" '
+                f'id="admin-usage-acct-{idx}"{checked}>'
+            )
+            tabs.append(
+                f'<label class="{tab_cls}" for="admin-usage-acct-{idx}">'
+                '<span class="admin-acct-dot" aria-hidden="true"></span>'
+                '<span class="admin-acct-tab-main">'
+                f'<span class="admin-acct-tab-name">{safe_name}</span>'
+                f'<span class="admin-acct-tab-meta">{tab_meta}</span>'
+                "</span></label>"
+            )
+            row_attr = f' data-acct-idx="{idx}"'
+        else:
+            row_attr = ' data-acct-fallback="1"'
         rows.append(
-            f'<details class="admin-measured-row"{opened}>'
-            '<summary class="admin-measured-summary">'
+            f'<div class="admin-measured-row"{row_attr}>'
+            '<div class="admin-measured-summary">'
             f'<span class="admin-measured-name">{safe_name}</span>'
             f'<span class="admin-measured-metrics">{metrics}</span>'
-            "</summary>"
+            "</div>"
             f'<div class="admin-measured-body">{body}</div>'
-            "</details>"
+            "</div>"
         )
     if not rows:
         empty_msg = label("No Fleet accounts found.", "暂无 Fleet 账号。", inline=True)
         rows.append(f'<p class="admin-measured-empty">{empty_msg}</p>')
-    overview = _admin_fleet_overview(accounts, window_start)
-    per_account_head = (
-        '<h3 class="admin-measured-subhead">'
-        + label("By account", "按账号明细", inline=True)
-        + "</h3>"
-        if overview
+    tab_bar = (
+        '<div class="admin-acct-tabs" role="tablist" aria-label="Accounts">'
+        f'{"".join(tabs)}</div>'
+        if tabs
         else ""
     )
     return (
@@ -2597,7 +2538,7 @@ def admin_usage_panel(report: Mapping[str, Any]) -> str:
         f'<h2 class="admin-measured-title">{title}</h2>'
         f'<p class="admin-measured-note">{note}</p>'
         "</div></div>"
-        f"{overview}{per_account_head}"
+        f'{"".join(radios)}{tab_bar}'
         f'<div class="admin-measured-list">{"".join(rows)}</div>'
         "</section>"
     )
