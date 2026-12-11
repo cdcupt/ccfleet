@@ -281,18 +281,46 @@ def slot_panel(summary, *, slot_id=None):
             + '</div>')
 
 
+def _controller_summary_chips(summary, slot_readings):
+    chips = []
+    host = summary.get("host")
+    if (isinstance(host, Mapping) and host.get("state") == "ready"
+            and network.counter(host.get("received_bytes"))
+            and network.counter(host.get("sent_bytes"))):
+        chips.append(
+            '<span class="traffic-chip">'
+            + label("Host ", "宿主机 ", inline=True)
+            + f'↓ {_bytes(host["received_bytes"])} · ↑ {_bytes(host["sent_bytes"])}</span>'
+        )
+    api = summary.get("api")
+    if (isinstance(api, Mapping) and api.get("state") == "ready"
+            and network.counter(api.get("requests"))
+            and network.counter(api.get("success"))):
+        chips.append(
+            f'<span class="traffic-chip acc">7d API {_number(api["success"])} / '
+            f'{_number(api["requests"])}</span>'
+        )
+    if slot_readings:
+        n = len(slot_readings)
+        chips.append(
+            '<span class="traffic-chip">'
+            + label(f"{n} slot" if n == 1 else f"{n} slots", f"{n} 个槽位", inline=True)
+            + '</span>'
+        )
+    return '<span class="traffic-slot-chips">' + ''.join(chips) + '</span>' if chips else ''
+
+
 def controller_panel(summary, slot_readings=()):
     summary = summary if isinstance(summary, Mapping) else {}
     source = (
         '<section class="admin-block" id="private-traffic"><h2>'
         + label("Network & API traffic", "网络与 API 流量", inline=True)
-        + '</h2><p class="admin-section-intro">'
-        + label(
-            "Controller network counters, seven-day relay API totals, and per-slot breakdowns.",
-            "控制器网络计数、近 7 天中继 API 汇总与逐槽位明细。",
-            inline=True,
-        )
-        + '</p><div class="card traffic-shell"><div class="traffic-grid traffic-pair">'
+        + '</h2><details class="card traffic-drawer"><summary>'
+        + '<span class="traffic-drawer-title">'
+        + label("View controller network & 7-day API traffic", "查看控制器网络与近 7 天 API 流量",
+                inline=True)
+        + '</span>' + _controller_summary_chips(summary, slot_readings)
+        + '</summary><div class="traffic-shell"><div class="traffic-grid traffic-pair">'
     )
     source += network_panel(summary.get("host"), title=label(
         "Controller host (DMIT)", "控制器宿主机（DMIT）", inline=True),
@@ -314,4 +342,4 @@ def controller_panel(summary, slot_readings=()):
                        + '</summary><div class="traffic-slot-body">'
                        + slot_panel(reading, slot_id=slot_id) + '</div></details>')
         source += '</div>'
-    return source + '</div></section>'
+    return source + '</div></details></section>'

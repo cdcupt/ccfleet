@@ -130,23 +130,17 @@ def section(store: Store, csrf: str, now: float, *, cfg: Optional[Config] = None
     navigation = (
         '<nav class="admin-tasks" aria-label="Admin tasks">'
         '<a href="#accounts"><span class="admin-task-icon" aria-hidden="true">'
-        f"{icon_accounts}</span>"
-        '<span><strong data-copy-zh="账户与余额">Accounts &amp; credit</strong>'
-        '<small data-copy-zh="为客户增加余额">Add credit for a customer</small></span></a>'
+        f'{icon_accounts}</span>'
+        '<strong data-copy-zh="账户与余额">Accounts &amp; credit</strong></a>'
         '<a href="#slots"><span class="admin-task-icon" aria-hidden="true">'
-        f"{icon_slots}</span>"
-        '<span><strong data-copy-zh="槽位与机器">Slots &amp; machines</strong>'
-        '<small data-copy-zh="查看连接状态">Check who is connected</small></span></a>'
+        f'{icon_slots}</span>'
+        '<strong data-copy-zh="槽位与机器">Slots &amp; machines</strong></a>'
         '<a href="#price"><span class="admin-task-icon" aria-hidden="true">'
-        f"{icon_price}</span>"
-        '<span><strong data-copy-zh="月租价格">Monthly prices</strong>'
-        '<small data-copy-zh="查看价格与供应商成本">Review '
-        "prices and supplier costs</small></span></a>"
+        f'{icon_price}</span>'
+        '<strong data-copy-zh="月租价格">Monthly prices</strong></a>'
         '<a href="#private-traffic"><span class="admin-task-icon" aria-hidden="true">'
-        f"{icon_traffic}</span>"
-        '<span><strong data-copy-zh="网络与 API 流量">Network &amp; API traffic</strong>'
-        '<small data-copy-zh="查看主机与槽位的实测用量">Measured '
-        "host and slot usage</small></span></a>"
+        f'{icon_traffic}</span>'
+        '<strong data-copy-zh="网络与 API 流量">Network &amp; API traffic</strong></a>'
         "</nav>"
     )
     result = navigation + body + price
@@ -583,12 +577,19 @@ def _slot_row(slot: Mapping[str, Any], machine: _Machine, report: Mapping[str, A
     manage = (identity + _slot_actions(slot, look.csrf) + _offer_part(node, look.csrf)
               + _keep_part(node, look.csrf, keeper=keeper if free_pool else "")
               + (_advanced_part(machine, look.csrf) if crowded else ""))
-    if node.get("enabled") is not False and look.health and node["id"] in look.health:
+    has_issue = any(a.get("node_id") == node["id"] for a in look.alerts)
+    health_check = (look.health.get(node["id"])
+                    if node.get("enabled") is not False and look.health else None)
+    if health_check is not None:
+        if health_check.level in (status.YELLOW, status.RED):
+            has_issue = True
         notes.append('<li id="admin-machine-health-' + escape(slot["id"])
                      + '" data-fleet-readonly>'
-                     + status.health_html(look.health[node["id"]], look.now) + '</li>')
+                     + status.health_html(health_check, look.now) + '</li>')
     return _row(node["id"], slot["state"], shown, cells, notes + list(machine.notes), manage,
-                row_key=slot["id"], metadata=look.metadata(slot))
+                row_key=slot["id"], metadata=look.metadata(slot),
+                details_summary=_slot_details_summary(health_check, look.inventory, slot["id"]),
+                details_open=has_issue)
 
 
 def _own_row(slot: Mapping[str, Any], machine: _Machine,
@@ -608,12 +609,19 @@ def _own_row(slot: Mapping[str, Any], machine: _Machine,
                    _claude_cell(slot, node, report, said), _held_for(slot, look.now),
                    pills + list(machine.pills))
     manage = _part("Their own machine", "", OWN_NOTE.format(node=escape(node["id"])))
-    if node.get("enabled") is not False and look.health and node["id"] in look.health:
+    has_issue = any(a.get("node_id") == node["id"] for a in look.alerts)
+    health_check = (look.health.get(node["id"])
+                    if node.get("enabled") is not False and look.health else None)
+    if health_check is not None:
+        if health_check.level in (status.YELLOW, status.RED):
+            has_issue = True
         notes.append('<li id="admin-machine-health-' + escape(slot["id"])
                      + '" data-fleet-readonly>'
-                     + status.health_html(look.health[node["id"]], look.now) + '</li>')
+                     + status.health_html(health_check, look.now) + '</li>')
     return _row(node["id"], slot["state"], shown, cells, notes + list(machine.notes), manage,
-                row_key=slot["id"], metadata=look.metadata(slot))
+                row_key=slot["id"], metadata=look.metadata(slot),
+                details_summary=_slot_details_summary(health_check, look.inventory, slot["id"]),
+                details_open=has_issue)
 
 
 def _empty_row(machine: _Machine, look: _Look) -> str:
@@ -630,16 +638,43 @@ def _empty_row(machine: _Machine, look: _Look) -> str:
                 row_key="empty-" + node["id"])
 
 
+def _slot_details_summary(health_check, inventory, slot_id: str) -> str:
+    metric_labels = {"cpu": "CPU", "memory": "Memory", "disk": "Storage"}
+    parts: list[str] = []
+    if health_check is not None:
+        for name, value in health_check.metrics[:2]:
+            lbl = metric_labels.get(name)
+            if lbl and isinstance(value, (int, float)):
+                parts.append(f"{lbl} {value:.1f}%")
+    info = inventory.get(slot_id) if inventory else None
+    if info is not None:
+        if info.host_provider:
+            parts.append(escape(info.host_provider))
+        if info.ip_type and info.ip_type != "unknown":
+            parts.append(escape(info.ip_type.capitalize()))
+    return " · ".join(parts)
+
+
 def _row(machine_id: str, state: str, shown: str, cells: str, notes: list[str], manage: str,
-         *, opened: bool = False, row_key: str = "", metadata: str = "") -> str:
-    """A row: its cells, a line for each thing it has more to say about, and
-    its actions folded under Manage — a details element, so no script."""
+         *, opened: bool = False, row_key: str = "", metadata: str = "",
+         details_summary: str = "", details_open: bool = False) -> str:
+    """A row: its cells, collapsible health/inventory details, and its actions under Manage."""
     key = escape(row_key or machine_id)
     said = (f'<ul class="slot-notes" id="admin-notes-{key}" data-fleet-readonly>'
             + "".join(notes) + '</ul>')
+    if notes or metadata:
+        suffix = (f' <span class="slot-meta-hint">{details_summary}</span>'
+                  if details_summary else "")
+        detail_block = (
+            f'<details class="slot-meta-toggle"{" open" if details_open else ""}>'
+            '<summary>' + bilingual.label("Details", "详情", inline=True)
+            + f'{suffix}</summary><div class="slot-meta-body">{said}{metadata}</div></details>'
+        )
+    else:
+        detail_block = said
     heading = (f'<div class="slotrow" data-machine="{escape(machine_id)}" '
                f'data-state="{escape(state)}"><div class="slotline" '
-               f'id="admin-line-{key}" data-fleet-readonly>{cells}</div>{said}{metadata}')
+               f'id="admin-line-{key}" data-fleet-readonly>{cells}</div>{detail_block}')
     if not manage:
         return heading + "</div>"
     return (heading
@@ -983,29 +1018,32 @@ def _accounts_card(store: Store, accounts: Mapping[str, Mapping[str, Any]], csrf
     ledger: dict[str, list[dict[str, Any]]] = {}
     for row in store.list_payments():
         ledger.setdefault(row["account_id"], []).append(row)
-    lines = []
+    active_lines = []
+    inactive_lines = []
     for account in sorted(accounts.values(), key=lambda a: str(a["email"])):
         credit = ''
+        balance_cents = 0
         if wallet_enabled:
             try:
-                credit = ('<div class="admin-credit-balance"><span data-copy-zh=\"Fleet 余额\">'
-                    'Fleet credit</span><strong>'
-                          + escape(wallet.display(store.wallet_balance(account["id"])))
+                balance_cents = store.wallet_balance(account["id"])
+                zero_cls = ' class="is-zero"' if balance_cents == 0 else ''
+                credit = ('<div class="admin-credit-balance"><span data-copy-zh="Fleet 余额">'
+                          f'Fleet credit</span><strong{zero_cls}>'
+                          + escape(wallet.display(balance_cents))
                           + '</strong></div>')
                 credit += ('<details class="admin-credit-action"><summary '
-                    'data-copy-zh=\"增加余额\">Add credit</summary>'
+                           'data-copy-zh="增加余额">Add credit</summary>'
                            + wallet_ui.admin_credit_grant_form(
                                account_id=account["id"], csrf=csrf,
                                idempotency_key=wallet_routes.nonce())
                            + '</details>' if credit_actor else
                            '<p class="muted" '
-                               'data-copy-zh=\"请使用管理员账户登录后增加余额。\">'
-                               'Sign in using '
-                               'an admin account to add credit.</p>')
+                           'data-copy-zh="请使用管理员账户登录后增加余额。">'
+                           'Sign in using an admin account to add credit.</p>')
                 entries = store.list_wallet_entries(account["id"])
                 if entries:
                     credit += ('<details class="admin-credit-history">'
-                               '<summary data-copy-zh=\"余额记录\">Credit history</summary>'
+                               '<summary data-copy-zh="余额记录">Credit history</summary>'
                                + wallet_ui.owner_ledger(entries) + '</details>')
             except Exception:
                 credit = ('<p class="muted">Fleet credit is unavailable. '
@@ -1015,7 +1053,7 @@ def _accounts_card(store: Store, accounts: Mapping[str, Mapping[str, Any]], csrf
                                      f'{held} 个槽位', inline=True)
         quota = int(account.get("slot_quota") or 0)
         paid = ledger.get(account["id"], [])
-        role = ('<span class="admin-role" data-copy-zh=\"管理员\">Admin</span>'
+        role = ('<span class="admin-role" data-copy-zh="管理员">Admin</span>'
                 if account.get("role") == "admin" else '')
         seen = (bilingual.label(
             f"last here {_age(now, account['last_seen_at'])} ago",
@@ -1023,26 +1061,44 @@ def _accounts_card(store: Store, accounts: Mapping[str, Mapping[str, Any]], csrf
             if account.get("last_seen_at") else bilingual.label(
                 "never back", "尚未再次访问", inline=True))
         allowance = ('' if wallet_enabled else
-            '<div class="actions">'
-            + _form(f"/actions/account/{escape(account['id'])}/allowance", csrf,
-                    "Set allowance",
-                    '<input type="text" name="count" class="count" inputmode="numeric" '
-                    f'value="{quota}" required>')
-            + '</div>')
+                     '<div class="actions">'
+                     + _form(f"/actions/account/{escape(account['id'])}/allowance", csrf,
+                             "Set allowance",
+                             '<input type="text" name="count" class="count" inputmode="numeric" '
+                             f'value="{quota}" required>')
+                     + '</div>')
         plan = '' if wallet_enabled else _plans_said(plans_held, account)
         standing = '' if wallet_enabled else _standing(paid, bool(held or quota), now)
         payment_notes = (_ledger(account, paid, csrf, now, legacy=wallet_enabled)
                          if paid or not wallet_enabled else '')
         monthly = _monthly_account_history(store.list_slot_subscriptions(account["id"]))
-        lines.append(
+        row_html = (
             '<div class="row-line admin-account"><div class="admin-account-heading">'
             f'<div class="row-name">{escape(str(account["email"]))}{role}'
             f'<span class="muted">{slot_words}{plan} · {seen}{standing}</span></div></div>'
             + allowance + credit + monthly + payment_notes
-            + "</div>")
-    body = "".join(lines) or ('<p class="quiet" '
-        'data-copy-zh=\"尚无用户登录。\">Nobody has signed in '
-        'yet.</p>')
+            + "</div>"
+        )
+        is_active = bool(held or balance_cents or paid or monthly
+                         or account.get("role") == "admin" or (not wallet_enabled and quota))
+        if is_active:
+            active_lines.append(row_html)
+        else:
+            inactive_lines.append(row_html)
+    if active_lines and inactive_lines:
+        n = len(inactive_lines)
+        fold_label = bilingual.label(
+            f"{n} other account" if n == 1 else f"{n} other accounts (0 slots, $0.00)",
+            f"其余 {n} 个非活跃账户（0 个槽位，$0.00）",
+            inline=True,
+        )
+        body = ("".join(active_lines)
+                + f'<details class="accounts-inactive"><summary>{fold_label}</summary>'
+                + "".join(inactive_lines) + '</details>')
+    else:
+        body = "".join(active_lines or inactive_lines) or (
+            '<p class="quiet" data-copy-zh="尚无用户登录。">Nobody has signed in yet.</p>'
+        )
     note = ('Fleet credit pays for a chosen slot one UTC calendar month at a time. '
             'Users confirm each credit purchase and renewal. Recurring card billing '
             'requires a separate customer confirmation. Expired paid months pause new access '
