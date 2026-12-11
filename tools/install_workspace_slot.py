@@ -30,15 +30,26 @@ PREDECESSORS = {
         "f7c7a281de2483d82a80758c88c95247e2bf869497818f4d724faf1f213cf3ab",
     },
     "gemini_native_terminal.py": {
+        "e22b4eaf6a3bc5fbbaacdae5cfb465b6d3b91542c601e05ef102bae1941c1eca",
+        "9d3a77e31f613742653075acf49b6e6586ff81431bd12e1af73dabc3808257db",
+        "5812733b15b03995d1b7da3914210feecb30f931c348af2c38157c66a788a0ea",
+        "e33d9c93cd6bd37054ae6abbfe7d48ff1363f67a9b7b7d8ba9bf9ba96e6ac88d",
         "7b24917692569b5dc9fec79d7007c5e83a30fb241fd1fc9d76965ec4dfc33482",
         "87484332e488f48a5453d6f510456825a34e12bc197067ccef3de5e1ebb4c26e",
         "ae78ecd30c6115cbaa6a4229539d214b804cc5b1559ee0c723f856278e71af67",
+    },
+    "gemini_native_terminal-0.2.33.py": {
+        # Previous installers copied their live worker to this versioned path.
+        "9d3a77e31f613742653075acf49b6e6586ff81431bd12e1af73dabc3808257db",
+        "5812733b15b03995d1b7da3914210feecb30f931c348af2c38157c66a788a0ea",
+        "e33d9c93cd6bd37054ae6abbfe7d48ff1363f67a9b7b7d8ba9bf9ba96e6ac88d",
     },
     "gemini_native_terminal-0.2.28.py": {
         # 0.2.28 shipped before the denial-release fix; the snapshot was rewritten in place.
         "ae78ecd30c6115cbaa6a4229539d214b804cc5b1559ee0c723f856278e71af67",
     },
     "gemini_distribution.py": {
+        "7baa46f29756a594a81eb8da2451352177f478f8a57c8f6b056ef4cf4c1feb24",
         "79e02f02b625c8b6f600c44c439b0f44df336856deec846f39c5c71535d0711d",
         "386f272eb3e82c55ec3b9a261d6add6aad11e9bedc285713450ca66d4536888f",
         "e5d70199be537bf5efba1b34cd9f43dd2c6042c909f23f414dc7cf82d046fc27",
@@ -152,7 +163,7 @@ def install():
             target = root / dist.editor_snapshot(name, version)
             components[target] = historical_editor_source(
                 dist, source, target, name, revision, pins[op])
-        components[root / dist.editor_snapshot(name)] = (source / name).read_bytes()
+        components.setdefault(root / dist.editor_snapshot(name), (source / name).read_bytes())
     units = {LABEL: "antigravity_slot.py", EDITOR_LABEL: "gemini_editor_slot.py"}
     for label, service in units.items():
         components[agents / (label + ".plist")] = plistlib.dumps({

@@ -8,9 +8,10 @@ under its own native review, so the slot never needs a copy of the project.
 
 Protocol (4-byte big-endian length + JSON over the paired SSH transport):
 
-    slot   -> client  {"ready": "ccfleet-native-v1"}
+    slot   -> client  {"ready": "ccfleet-native-v1", "modelSelection": true?}
+    client -> slot    {"listModels": true} -> {"models": [id, ...]} (standalone query)
     client -> slot    {"hello": {"v": 1, "root": ..., "tools": {...}}}
-    client -> slot    {"turn": T, "prompt": text}
+    client -> slot    {"turn": T, "prompt": text, "model": id?}
     slot   -> client  {"turn": T, "call": C, "name": tool, "args": {...}}
     client -> slot    {"turn": T, "call": C, "result": {...}}
     client -> slot    {"turn": T, "call": C, "error": text}
@@ -58,7 +59,7 @@ SERVER = "client"
 AGENT = "ccfleet-native"
 AUX_TEXT = "CCFleet native session"
 # The interactive CLI asks for ``?alt=sse``; the desktop app omits the query.
-ROUTE = re.compile(r"/v1beta/models/[A-Za-z0-9._-]+:streamGenerateContent(?:\?alt=sse)?")
+ROUTE = re.compile(r"/v1beta/models/([A-Za-z0-9._-]+):streamGenerateContent(?:\?alt=sse)?")
 TURN_WAIT = 3600.0
 DRAIN_WAIT = 300.0
 TURN_LIMIT = "3600s"
@@ -83,7 +84,8 @@ DESKTOP_IDENTITY = (
     '=anchor apple generic and identifier "com.google.antigravity" and '
     'certificate leaf[subject.OU] = "EQHXZ8M8AV"'
 )
-DESKTOP_MODEL = "gemini-3.8-flash"
+LEGACY_DESKTOP_MODEL = "gemini-3.8-flash"
+CATALOG_TIMEOUT = 30
 # One slot conversation at a time: switching chats waits this long for the
 # previous chat's turn before the waiting request is refused.
 SWITCH_WAIT = 600.0
@@ -482,6 +484,7 @@ class Session:
                  call_scopes: Optional[set] = None) -> None:
         self.relay = relay
         self.model_status: Optional[Path] = None
+        self.desktop_models: tuple = ()
         self.project = project
         self.profile = profile
         self.send_lock = threading.Lock()
@@ -634,16 +637,19 @@ class Session:
 
     # --- model endpoint --------------------------------------------------
     def dispatch(self, path: str, body: dict) -> tuple:
-        require(ROUTE.fullmatch(path), "invalid model route")
+        route = ROUTE.fullmatch(path)
+        require(route, "invalid model route")
+        model = route[1] if self.desktop_models else None
+        require(model is None or model in self.desktop_models, "choose a model offered by the slot")
         decls = declarations(body)
         if not decls:
             return sse({"text": AUX_TEXT})
         with self.main_lock:
-            return self._turn(body, decls)
+            return self._turn(body, decls, model)
 
-    def _turn(self, body: dict, decls: dict) -> tuple:
+    def _turn(self, body: dict, decls: dict, model: Optional[str]) -> tuple:
         digest = hashlib.sha256(
-            json.dumps(body, sort_keys=True, ensure_ascii=False).encode()
+            json.dumps([model, body], sort_keys=True, ensure_ascii=False).encode()
         ).hexdigest()
         cached = self.replays.get(digest)
         if cached is not None and time.time() - cached[0] < REPLAY_AGE:
@@ -703,12 +709,12 @@ class Session:
                     )
             if open_turn is not None:
                 self._drain(open_turn)
-            self._hello(tools)
+            self._hello(tools, model)
             turn = secrets.token_hex(16)
             with self.state_lock:
                 self.current_turn = turn
                 self.turn_open = turn
-            self.send({"turn": turn, "prompt": text})
+            self.send({"turn": turn, "prompt": text, **({"model": model} if model else {})})
             event = self._take(turn)
         attempts = 0
         while True:
@@ -766,12 +772,15 @@ class Session:
             self._remember(digest, response, event["call"])
             return response
 
-    def _hello(self, tools: dict) -> None:
+    def _hello(self, tools: dict, model: Optional[str]) -> None:
         with self.state_lock:
             if self.hello_sent:
                 return
             self.hello_sent = True
-        self.send({"hello": {"v": 1, "root": str(self.project), "tools": tools}})
+        hello = {"v": 1, "root": str(self.project), "tools": tools}
+        if model:
+            hello["model"] = model
+        self.send({"hello": hello})
 
     def _take(self, turn: str, timeout: float = TURN_WAIT) -> dict:
         deadline = time.monotonic() + timeout
@@ -935,7 +944,7 @@ def desktop_profile() -> Path:
     return Path.home() / ".config" / "ccfleet" / "antigravity-desktop"
 
 
-def desktop_environment(profile: Path, scratch: Path, url: str, key: str) -> dict:
+def desktop_environment(profile: Path, scratch: Path, url: str, key: str, models: tuple) -> dict:
     """Google's desktop app reaches a local gateway through its own variables."""
     env = {
         name: os.environ[name]
@@ -953,7 +962,7 @@ def desktop_environment(profile: Path, scratch: Path, url: str, key: str) -> dic
             "AGY_LLM_GATEWAY_URL": url,
             "AGY_LLM_GATEWAY_API_KEY": key,
             "AGY_LLM_GATEWAY_WIRE_PROTOCOL": "genai",
-            "AGY_LLM_GATEWAY_MODELS": DESKTOP_MODEL,
+            "AGY_LLM_GATEWAY_MODELS": ",".join(models),
             "NO_PROXY": "localhost,127.0.0.1",
             "no_proxy": "localhost,127.0.0.1",
             "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
@@ -1035,6 +1044,29 @@ def conversation_key(body: dict) -> str:
     return key if isinstance(key, str) and CONVERSATION.fullmatch(key) else ""
 
 
+def validated_models(models: Any) -> tuple:
+    require(isinstance(models, list) and 0 < len(models) <= 256
+            and all(isinstance(m, str) and MODEL_ID.fullmatch(m) for m in models),
+            "the paired Mac returned an invalid model list")
+    return tuple(dict.fromkeys(models))
+
+
+def desktop_models(command: list) -> tuple:
+    # Older workers ignore unknown hello fields. Negotiate before offering a choice.
+    with child(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+               cwd="/", start_new_session=True) as relay:
+        ready = handshake(relay.stdout)
+        require(ready.get("ready") == "ccfleet-native-v1", "the paired Mac refused the session")
+        if ready.get("modelSelection") is not True:
+            print("Update the CCFleet slot service to enable desktop model selection.",
+                  file=sys.stderr)
+            return ()
+        frame(relay.stdin, {"listModels": True})
+        catalog = handshake(relay.stdout, timeout=CATALOG_TIMEOUT + HANDSHAKE_WAIT)
+        require("fatal" not in catalog, "could not list Antigravity models on the paired Mac")
+        return validated_models(catalog.get("models"))
+
+
 class Desktop:
     """Serve the desktop app from the slot's single conversation at a time.
 
@@ -1049,6 +1081,7 @@ class Desktop:
         self.profile = profile
         self.project = project
         self.session: Optional[Session] = None
+        self.models: tuple = ()
         self.call_scopes: set = set()
         self.key = ""
         self.binding = threading.Lock()
@@ -1072,10 +1105,14 @@ class Desktop:
                 ready.get("ready") == "ccfleet-native-v1",
                 "the paired slot does not offer the native terminal",
             )
+            require(not self.models or ready.get("modelSelection") is True,
+                    "the paired Mac no longer supports model selection")
         except BaseException:
             terminate(relay)
             raise
-        return Session(relay, self.project, self.profile, call_scopes=self.call_scopes)
+        session = Session(relay, self.project, self.profile, call_scopes=self.call_scopes)
+        session.desktop_models = self.models
+        return session
 
     def _reconnect(self) -> Session:
         """Open a replacement, giving the slot time to release the previous worker."""
@@ -1174,7 +1211,8 @@ class Desktop:
                 return fresh
 
     def dispatch(self, path: str, body: dict) -> tuple:
-        require(ROUTE.fullmatch(path), "invalid model route")
+        route = ROUTE.fullmatch(path)
+        require(route, "invalid model route")
         continuation = is_continuation(body)
         key = conversation_key(body)
         if not continuation and not declarations(body):
@@ -1188,6 +1226,7 @@ class Desktop:
             require(not key, "the desktop chat did not supply a text prompt")
             return sse({"text": AUX_TEXT})
         require(bool(key), "desktop request has no valid conversation identifier")
+        require(not self.models or route[1] in self.models, "choose a model offered by the slot")
         if continuation:
             with self.binding:
                 session = self.session
@@ -1263,7 +1302,9 @@ def run_desktop(app: Any, command: list, profile: Optional[Path] = None) -> int:
         scratch = stack.enter_context(tempfile.TemporaryDirectory(
             prefix="ccfleet-desktop-client-", dir="/private/tmp"
         ))
-        env = desktop_environment(profile, Path(scratch), url, key)
+        desktop.models = desktop_models(command)
+        env = desktop_environment(profile, Path(scratch), url, key,
+                                  desktop.models or (LEGACY_DESKTOP_MODEL,))
         print(
             "CCFleet Antigravity desktop: model turns run on your paired slot, and "
             "Google's app keeps the files on this Mac. Ask in the app window.",
@@ -1426,6 +1467,21 @@ def mcp_reply(message: dict, tools: dict, call: Any) -> Optional[dict]:
     return {"jsonrpc": "2.0", "id": message["id"], "result": result}
 
 
+def slot_models(binary: Path, workspace: Path, env: dict) -> tuple:
+    try:
+        result = subprocess.run([str(binary), "--output-format", "json", "models"],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, cwd=workspace, env=env,
+                                timeout=CATALOG_TIMEOUT, check=True)
+        catalog = json.loads(result.stdout)["command"]["data"]["models"]
+        require(isinstance(catalog, list) and len(catalog) <= 256, "invalid model catalog")
+        ids = (entry.get("id") for entry in catalog if isinstance(entry, dict))
+        # Only IDs that fit the desktop app's GenAI model route can be offered.
+        return validated_models([m for m in ids if isinstance(m, str) and MODEL_ID.fullmatch(m)])
+    except (OSError, subprocess.SubprocessError, KeyError, ValueError, TypeError) as exc:
+        raise ValueError("could not list Antigravity models on the paired Mac") from exc
+
+
 class Bridge:
     """Slot role: one stock headless agy plus the client's MCP tools."""
 
@@ -1444,6 +1500,8 @@ class Bridge:
         self.tools: dict = {}
         self.root = ""
         self.conversation = ""
+        self.models: tuple = ()
+        self.model: Optional[str] = None
         self.proc: Optional[subprocess.Popen] = None
         self.failure = ""
         self._stopped = threading.Event()
@@ -1455,55 +1513,82 @@ class Bridge:
 
     def run(self) -> int:
         require(self.authorized(), "workspace grant required")
-        self.send({"ready": "ccfleet-native-v1"})
+        self.send({"ready": "ccfleet-native-v1", "modelSelection": True})
         hello = receive(self.inp)
-        self.root, self.tools = self.validate_hello(hello)
-        with tempfile.TemporaryDirectory(
-            prefix="ccfleet-native-slot-", dir="/private/tmp"
-        ) as raw_session:
-            session = Path(raw_session)
+        with tempfile.TemporaryDirectory(prefix="ccfleet-native-slot-", dir="/private/tmp") as raw:
+            session = Path(raw)
             workspace = session / "empty"
             workspace.mkdir()
+            env = bridge_environment(Path.home(), session)
+            if hello == {"listModels": True}:
+                try:
+                    catalog = slot_models(self.binary, workspace, env)
+                    require(self.authorized(), "workspace grant expired")
+                    self.send({"models": list(catalog)})
+                except ValueError as exc:
+                    self.send({"fatal": str(exc)})
+                return 0
+            self.root, self.tools = self.validate_hello(hello)
+            if "model" in hello["hello"]:
+                try:
+                    self.models = slot_models(self.binary, workspace, env)
+                    self.model = hello["hello"]["model"]
+                    require(self.model in self.models,
+                            "the selected model is unavailable on this slot")
+                except ValueError as exc:
+                    self.send({"fatal": str(exc)})
+                    return 2
             self.configure(session, workspace)
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
                 listener.bind(str(session / "mcp.sock"))
                 listener.listen(1)
-                argv = [
-                    str(self.binary),
-                    "--agent",
-                    AGENT,
-                    "--settings",
-                    json.dumps(session_settings(self.tools), separators=(",", ":")),
-                    "--disable-slash-commands",
-                    "--input-format",
-                    "stream-json",
-                    "--output-format",
-                    "stream-json",
-                    "--print-timeout",
-                    TURN_LIMIT,
-                ]
-                self.proc = subprocess.Popen(
-                    argv,
-                    cwd=str(session / "empty"),
-                    env=bridge_environment(Path.home(), session),
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    start_new_session=True,
-                )
-                for target in (
-                    lambda: self._agy(),
-                    lambda: self._mcp(listener),
-                    lambda: self._watch(),
-                ):
-                    threading.Thread(target=target, daemon=True).start()
+                listener.settimeout(1)
+                threading.Thread(target=self._serve_mcp, args=(listener,), daemon=True).start()
+                threading.Thread(target=self._watch, daemon=True).start()
                 try:
-                    self._transport()
+                    self._run_agents(workspace, env)
                 except (ValueError, OSError, EOFError) as exc:
                     self.fail(str(exc) or "the native terminal bridge stopped")
                 finally:
                     self._stop()
         return 0
+
+    def _run_agents(self, workspace: Path, env: dict) -> None:
+        # agy selects a model at startup. A model switch resumes only the ID
+        # reported by this worker's own agy, after the preceding turn has finished.
+        message = None
+        while not self._stopped.is_set():
+            argv = [str(self.binary), "--agent", AGENT, "--settings",
+                    json.dumps(session_settings(self.tools), separators=(",", ":")),
+                    "--disable-slash-commands", "--input-format", "stream-json",
+                    "--output-format", "stream-json", "--print-timeout", TURN_LIMIT]
+            require(self.authorized(), "workspace grant expired")
+            if self.model:
+                argv.extend(["--model", self.model])
+            if message is not None:
+                require(CONVERSATION.fullmatch(self.conversation),
+                        "the slot cannot resume this chat with a different model")
+                argv.extend(["--conversation", self.conversation])
+            with child(argv, cwd=workspace, env=env, stdin=subprocess.PIPE,
+                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                       start_new_session=True) as proc:
+                self.proc = proc
+                closing = threading.Event()
+                reader = threading.Thread(target=self._agy, args=(closing,), daemon=True)
+                reader.start()
+                try:
+                    message = self._transport(message)
+                finally:
+                    closing.set()
+                    # Let agy flush the conversation before resuming it.
+                    if message is not None and proc.poll() is None:
+                        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                            proc.stdin.close()
+                            proc.wait(timeout=3)
+            reader.join()
+            if message is None:
+                return
+            self.model = message["model"]
 
     def validate_hello(self, message: dict) -> tuple:
         hello = message.get("hello")
@@ -1550,9 +1635,10 @@ class Bridge:
         )
         (workspace / "GEMINI.md").write_text(bridge_rules(self.root) + "\n")
 
-    def _transport(self) -> None:
+    def _transport(self, next_prompt: Optional[dict] = None) -> Optional[dict]:
         while True:
-            message = receive(self.inp)
+            message = next_prompt if next_prompt is not None else receive(self.inp)
+            next_prompt = None
             if message.get("bye"):
                 return
             turn = message.get("turn")
@@ -1560,6 +1646,11 @@ class Bridge:
             if "prompt" in message:
                 with self.state_lock:
                     require(self.turn is None, "a turn is already running")
+                    if self.models or "model" in message:
+                        require(message.get("model") in self.models,
+                                "the selected model is unavailable on this slot")
+                        if message["model"] != self.model:
+                            return message
                     self.turn = turn
                     self.submitted += 1
                     self.call = None
@@ -1612,11 +1703,17 @@ class Bridge:
             return {"error": "No local result arrived; the operation outcome is unknown."}
         return outcome
 
+    def _serve_mcp(self, listener: socket.socket) -> None:
+        while not self._stopped.is_set():
+            try:
+                self._mcp(listener)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+
     def _mcp(self, listener: socket.socket) -> None:
-        try:
-            conn, _ = listener.accept()
-        except OSError:
-            return
+        conn, _ = listener.accept()
         with conn, conn.makefile("rb") as reader, conn.makefile("wb") as writer:
             try:
                 for raw in reader:
@@ -1635,7 +1732,7 @@ class Bridge:
             except (OSError, ValueError):
                 return
 
-    def _agy(self) -> None:
+    def _agy(self, closing: threading.Event) -> None:
         proc = self.proc
         if proc is None or proc.stdout is None:
             return
@@ -1653,8 +1750,10 @@ class Bridge:
                         self.conversation = conversation
                 elif event.get("event") == "result":
                     self._finish(event.get("result") or {})
-        except OSError:
-            return
+        except (ValueError, OSError):
+            pass
+        if not closing.is_set() and not self._stopped.is_set():
+            self.fail("the Antigravity process on the slot exited")
 
     def _finish(self, result: dict) -> None:
         with self.state_lock:
