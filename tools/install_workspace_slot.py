@@ -30,6 +30,7 @@ PREDECESSORS = {
         "f7c7a281de2483d82a80758c88c95247e2bf869497818f4d724faf1f213cf3ab",
     },
     "gemini_native_terminal.py": {
+        "4b99c8d681b4f5a63a9db11863ea5bb46ed913c561641d48505090eb684fbcc0",
         "3b151fdf5d41c06ec596ce3acd737f6a6c53f3243158640534523381b907ea31",
         "e22b4eaf6a3bc5fbbaacdae5cfb465b6d3b91542c601e05ef102bae1941c1eca",
         "9d3a77e31f613742653075acf49b6e6586ff81431bd12e1af73dabc3808257db",

@@ -1345,7 +1345,7 @@ def test_model_switch_during_tool_approval_finishes_the_original_turn(tmp_path, 
     assert result == {"turn": first["turn"], "call": "c" * 32, "result": {"text": "fixture"}}
 
 
-def test_desktop_picker_routes_models_and_resumes_only_the_active_chat(tmp_path, monkeypatch):
+def test_desktop_picker_carries_history_only_within_the_active_chat(tmp_path, monkeypatch):
     log = tmp_path / "started.jsonl"
     executable = tmp_path / "agy"
     executable.write_text(f"""#!{sys.executable}
@@ -1356,11 +1356,11 @@ if args == ["--output-format", "json", "models"]:
     print(json.dumps({{"command": {{"data": {{"models": [{{"id": "model-a"}}, {{"id": "model-b"}}, {{"id": "unsupported/alias"}}]}}}}}}))
     sys.exit(0)
 model = args[args.index("--model") + 1]
-resume = args[args.index("--conversation") + 1] if "--conversation" in args else None
-with Path({str(log)!r}).open("a") as out:
-    print(json.dumps([model, resume]), file=out)
+assert "--conversation" not in args
 print(json.dumps({{"event":"init","conversation_id":{CHAT_TWO!r}}}), flush=True)
 for line in sys.stdin:
+    with Path({str(log)!r}).open("a") as out:
+        print(json.dumps([model, json.loads(line)["message"]["content"]]), file=out)
     print(json.dumps({{"event":"result","result":{{"status":"SUCCESS","response":model}}}}), flush=True)
 """)
     executable.chmod(0o700)
@@ -1381,9 +1381,9 @@ raise SystemExit(t.bridge(sys.stdin.buffer, sys.stdout.buffer, sys.argv[2], lamb
     original_take = terminal.Session._take
     monkeypatch.setattr(terminal.Session, "_take", lambda s, t: original_take(s, t, timeout=10))
 
-    def ask(model, chat=CHAT_ONE):
+    def ask(model, prompt="first marker", chat=CHAT_ONE):
         url = f"/v1beta/models/{model}:streamGenerateContent"
-        return desktop.dispatch(url, desktop_body("same prompt", chat=chat))[1]
+        return desktop.dispatch(url, desktop_body(prompt, chat=chat))[1]
 
     try:
         with pytest.raises(ValueError, match="offered by the slot"):
@@ -1392,9 +1392,16 @@ raise SystemExit(t.bridge(sys.stdin.buffer, sys.stdout.buffer, sys.argv[2], lamb
         assert b"model-a" in ask("model-a")
         assert b"model-b" in ask("model-b")  # Same body over a different model route.
         assert b"model-b" in ask("model-b")
-        assert b"model-b" in ask("model-b", CHAT_TWO)
-        assert [json.loads(line) for line in log.read_text().splitlines()] == [
-            ["model-a", None], ["model-b", CHAT_TWO], ["model-b", None]]
+        assert b"model-a" in ask("model-a", "back again")
+        assert b"model-b" in ask("model-b", "separate chat", CHAT_TWO)
+        first, forward, reverse, separate = map(json.loads, log.read_text().splitlines())
+        assert first == ["model-a", "first marker"]
+        assert forward[0] == "model-b" and '{"user":"first marker"}' in forward[1]
+        assert '{"assistant":"model-a"}' in forward[1] and forward[1].endswith("first marker")
+        assert reverse[0] == "model-a" and '{"assistant":"model-b"}' in reverse[1]
+        assert reverse[1].count('{"user":"first marker"}') == 2
+        assert reverse[1].endswith("back again")
+        assert separate == ["model-b", "separate chat"]
     finally:
         desktop.close()
 
@@ -1429,3 +1436,16 @@ def test_stock_desktop_picker_routes_its_selected_effort(tmp_path, monkeypatch, 
             desktop.dispatch("/v1beta/models/gemini-4-neon:streamGenerateContent", body)
     finally:
         desktop.close()
+
+
+def test_oversized_model_handoff_keeps_original_session(monkeypatch):
+    switch = {"turn": "t", "prompt": "switch please", "model": "b"}
+    incoming = io.BytesIO(packet(switch).read() + packet({"bye": True}).read())
+    bridge = terminal.Bridge(incoming, io.BytesIO(), "/bin/true", lambda: True)
+    bridge.models, bridge.model = ("a", "b"), "a"
+    monkeypatch.setattr(terminal, "LIMIT", 512)
+    bridge._record({"tool": "read_file", "outcome": {"text": "界" * 175}})
+    assert bridge.history is None
+    assert bridge._transport() is None
+    assert bridge.model == "a" and bridge.turn is None
+    assert "too long" in frames(bridge.out)[0]["failed"]

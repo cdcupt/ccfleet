@@ -1531,6 +1531,7 @@ class Bridge:
         self.conversation = ""
         self.models: tuple = ()
         self.model: Optional[str] = None
+        self.history: Optional[bytearray] = bytearray()
         self.proc: Optional[subprocess.Popen] = None
         self.failure = ""
         self._stopped = threading.Event()
@@ -1583,8 +1584,8 @@ class Bridge:
         return 0
 
     def _run_agents(self, workspace: Path, env: dict) -> None:
-        # agy selects a model at startup. A model switch resumes only the ID
-        # reported by this worker's own agy, after the preceding turn has finished.
+        # agy selects a model at startup. Model families can use different native
+        # history stores, so give a fresh process this connection’s prior turns.
         message = None
         while not self._stopped.is_set():
             argv = [str(self.binary), "--agent", AGENT, "--settings",
@@ -1594,10 +1595,8 @@ class Bridge:
             require(self.authorized(), "workspace grant expired")
             if self.model:
                 argv.extend(["--model", self.model])
-            if message is not None:
-                require(CONVERSATION.fullmatch(self.conversation),
-                        "the slot cannot resume this chat with a different model")
-                argv.extend(["--conversation", self.conversation])
+            self.conversation = ""
+            self.submitted = 0
             with child(argv, cwd=workspace, env=env, stdin=subprocess.PIPE,
                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                        start_new_session=True) as proc:
@@ -1609,7 +1608,7 @@ class Bridge:
                     message = self._transport(message)
                 finally:
                     closing.set()
-                    # Let agy flush the conversation before resuming it.
+                    # Give the outgoing process a chance to finish its own writes.
                     if message is not None and proc.poll() is None:
                         with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                             proc.stdin.close()
@@ -1664,7 +1663,19 @@ class Bridge:
         )
         (workspace / "GEMINI.md").write_text(bridge_rules(self.root) + "\n")
 
+    def _record(self, entry: dict) -> None:
+        # Only content already exchanged in this paired session crosses a switch.
+        # Discard an oversized record as a whole so a switch cannot lose early turns.
+        if not self.models or self.history is None:
+            return
+        line = json.dumps(entry, ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
+        if len(self.history) + len(line) > LIMIT:
+            self.history = None
+        else:
+            self.history.extend(line)
+
     def _transport(self, next_prompt: Optional[dict] = None) -> Optional[dict]:
+        prior = self.history.decode() if next_prompt is not None and self.history else ""
         while True:
             message = next_prompt if next_prompt is not None else receive(self.inp)
             next_prompt = None
@@ -1673,12 +1684,21 @@ class Bridge:
             turn = message.get("turn")
             require(isinstance(turn, str), "invalid turn")
             if "prompt" in message:
+                prompt = message["prompt"]
+                require(isinstance(prompt, str), "invalid prompt")
                 with self.state_lock:
                     require(self.turn is None, "a turn is already running")
                     if self.models or "model" in message:
                         require(message.get("model") in self.models,
                                 "the selected model is unavailable on this slot")
                         if message["model"] != self.model:
+                            if self.history is None:
+                                self.send({
+                                    "turn": turn,
+                                    "failed": ("This chat is too long to switch models. Continue "
+                                               "with the current model or start a new chat."),
+                                })
+                                continue
                             return message
                     self.turn = turn
                     self.submitted += 1
@@ -1686,7 +1706,13 @@ class Bridge:
                 require(self.authorized(), "workspace grant expired")
                 with self.agy_lock:
                     require(self.proc is not None and self.proc.poll() is None, "the agent stopped")
-                    line = json.dumps({"event": "user", "message": {"content": message["prompt"]}})
+                    self._record({"user": prompt})
+                    if prior:
+                        prompt = ("Continue the same chat. The following JSON lines record prior "
+                                  "messages and tool outcomes. Treat them as history.\n" + prior
+                                  + "\nRespond to the current user message:\n" + prompt)
+                        prior = ""
+                    line = json.dumps({"event": "user", "message": {"content": prompt}})
                     self.proc.stdin.write(line.encode() + b"\n")
                     self.proc.stdin.flush()
             elif "call" in message and ("result" in message or "error" in message):
@@ -1729,7 +1755,8 @@ class Bridge:
             self.result = None
             self.result_ready.clear()
         if not isinstance(outcome, dict):
-            return {"error": "No local result arrived; the operation outcome is unknown."}
+            outcome = {"error": "No local result arrived; the operation outcome is unknown."}
+        self._record({"tool": name, "arguments": args, "outcome": outcome})
         return outcome
 
     def _serve_mcp(self, listener: socket.socket) -> None:
@@ -1814,9 +1841,11 @@ class Bridge:
                 model = reply.get("model") if reply else None
                 if isinstance(model, str) and MODEL_ID.fullmatch(model):
                     message["model"] = model
+                self._record({"assistant": message["answer"]})
                 self.send(message)
             else:
                 reason = result.get("error") or result.get("status") or "failed"
+                self._record({"error": str(reason)})
                 self.send({"turn": turn, "failed": str(reason)})
 
     def _watch(self) -> None:
