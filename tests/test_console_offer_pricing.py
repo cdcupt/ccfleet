@@ -201,3 +201,37 @@ def test_owner_login_cannot_see_private_cost_strategy(console):
     page = call("GET", "/admin", who="owner").body
     assert "Monthly hosting" not in page and "Supplier / month" not in page
     assert "Example Host" not in page and 'class="offer-fields"' not in page
+
+
+def test_alpha_slot_pricing_groups_by_provider_and_ip_type_without_slot_names(console):
+    store, call = console
+    shared(store, node="pool-alpha", users=("slot01",))
+    shared(store, node="pool-beta", users=("slot01",))
+    shared(store, node="pool-gamma", users=("slot01",))
+    slot_a = store.list_slots(node_id="pool-alpha")[0]
+    slot_b = store.list_slots(node_id="pool-beta")[0]
+    slot_g = store.list_slots(node_id="pool-gamma")[0]
+    store.rename_slot(slot_a["id"], "slot-alpha-1")
+    store.rename_slot(slot_b["id"], "slot-beta-2")
+    store.rename_slot(slot_g["id"], "slot-gamma-3")
+    store.set_node_offer("pool-alpha", host_brand="AAITR", ip_brand="Verizon",
+                         ip_type="residential", hosting=offers.Cost("22.33", "USD"),
+                         ip=offers.Cost("0", "USD"))
+    store.set_node_offer("pool-beta", host_brand="AAITR", ip_brand="Verizon",
+                         ip_type="residential", hosting=offers.Cost("22.33", "USD"),
+                         ip=offers.Cost("0", "USD"))
+    store.set_node_offer("pool-gamma", host_brand="OVHcloud", ip_brand="Decodo",
+                         ip_type="isp", hosting=offers.Cost("5.35", "USD"),
+                         ip=offers.Cost("3.33", "USD"))
+    card = price_card(call("GET", "/admin").body)
+    card = card[:card.index("</section>")]
+    assert 'class="offer-tier-grid"' in card
+    assert card.count('class="offer-tier"') == 2
+    assert 'class="admin-ip-type ip-residential"' in card
+    assert 'class="admin-ip-type ip-isp"' in card
+    for expected in ("Residential", "ISP", "AAITR", "Verizon", "OVHcloud", "Decodo",
+                     "$24.56 USD / month", "$10.68 USD / month"):
+        assert expected in text(card)
+    for forbidden in ("pool-alpha", "pool-beta", "pool-gamma",
+                      "slot-alpha-1", "slot-beta-2", "slot-gamma-3", "Machine "):
+        assert forbidden not in card

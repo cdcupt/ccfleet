@@ -222,87 +222,117 @@ def _offer_rate(offer: offers.Offer) -> str:
 
 
 def _offer_prices_card(store: Store) -> str:
-    """The effective per-machine strategy, independent of an obsolete global setting."""
-    def order(node):
+    """Provider and IP-type pricing tiers without exposing individual slot names."""
+    ip_order = {"residential": 0, "isp": 1, "datacenter": 2}
+    ip_labels = {"residential": "Residential", "isp": "ISP", "datacenter": "Datacenter"}
+    grouped: dict[tuple[Any, ...], tuple[offers.Offer, int]] = {}
+    for node in store.list_nodes():
+        if node.get("enabled") is False or node.get("offer") is None:
+            continue
         offer = node["offer"]
+        key = (offer.ip_type, offer.host_brand, offer.ip_brand, offer.hosting, offer.ip)
+        prev = grouped.get(key)
+        grouped[key] = (offer, (prev[1] + 1) if prev is not None else 1)
+
+    def order(item: tuple[offers.Offer, int]):
+        offer = item[0]
         cost = offer.hosting or offer.ip
         currency = cost.currency if cost else "USD"
-        return currency != "USD", currency, node.get("public_status_number", 0), node["id"]
+        quoted = offers.quote(offer)
+        amount = Decimal(quoted.total.amount) if quoted is not None else Decimal("999999")
+        return (currency != "USD", currency, ip_order.get(offer.ip_type, 3),
+                amount, offer.host_brand.lower(), offer.ip_brand.lower())
 
+    cards = []
     rows = []
-    for node in sorted((n for n in store.list_nodes()
-                        if n.get("enabled") is not False and n.get("offer") is not None),
-                       key=order):
-        offer = node["offer"]
-        slots = store.list_slots(node_id=node["id"])
-        shown = names.display(slots[0]) if len(slots) == 1 else node["id"]
-        number = node.get("public_status_number")
-        identity = f'<span class="sub">Machine {number}</span>' if number else ""
+    for offer, _count in sorted(grouped.values(), key=order):
+        kind_code = offer.ip_type if offer.ip_type in ip_labels else "unknown"
+        kind = ip_labels.get(offer.ip_type, "Not verified")
+        kind_badge = f'<span class="admin-ip-type ip-{kind_code}">{admin_label(kind)}</span>'
         brands = ('<span class="admin-provider host-provider">Host · '
                   + (escape(offer.host_brand) if offer.host_brand else admin_label("Not set"))
                   + '</span>')
         brands += ('<span class="admin-provider ip-provider">IP · '
                    + (escape(offer.ip_brand) if offer.ip_brand else admin_label("Not set"))
                    + '</span>')
-        kind = {"residential": "Residential", "isp": "ISP",
-                "datacenter": "Datacenter"}.get(offer.ip_type, "Not verified")
         value = offers.quote(offer)
+        rate = _offer_rate(offer)
         supplier = (escape(_offer_money(Decimal(value.resource.amount), "USD"))
                     if value is not None else '<span class="muted" '
-                        'data-copy-zh=\"需要记录美元成本\">'
-                        'Needs recorded USD costs</span>')
+                    'data-copy-zh="需要记录美元成本">Needs recorded USD costs</span>')
         bundled = value is not None and value.bundled
         hosting_invoice = _offer_invoice(offer.hosting)
         if bundled:
-            hosting_invoice += ('<span class="sub" data-copy-zh=\"VPS '
-                '与出口 IP 合并账单\">VPS + exit '
-                'IP bundled invoice</span>')
-        ip_invoice = ('<span class="muted" data-copy-zh=\"包含在合并账单中\">Included in bundled '
-            'invoice</span>' if bundled
-                      else _offer_invoice(offer.ip))
+            hosting_invoice += ('<span class="sub" data-copy-zh="VPS '
+                                '与出口 IP 合并账单">VPS + exit '
+                                'IP bundled invoice</span>')
+        ip_invoice = ('<span class="muted" data-copy-zh="包含在合并账单中">Included in bundled '
+                      'invoice</span>' if bundled else _offer_invoice(offer.ip))
         service_fee = (escape(pricing.display(value.service_fee)) if value is not None
-                       else '<span class="muted" data-copy-zh=\"暂无数据\">Unavailable</span>')
-        rows.append('<tr><th scope="row">' + escape(shown) + identity + '</th><td>'
-                    + brands + '<span class="sub">' + admin_label(kind) + '</span></td><td>'
-                    + hosting_invoice + '</td><td>' + ip_invoice
-                    + '</td><td>' + supplier + '</td><td>' + service_fee + '</td><td><strong>'
-                    + escape(_offer_rate(offer)) + '</strong></td></tr>')
+                       else '<span class="muted" data-copy-zh="暂无数据">Unavailable</span>')
+        card_meta = (
+            f'<p class="offer-tier-meta">'
+            f'{escape(_offer_money(Decimal(value.resource.amount), "USD"))} '
+            f'+ {escape(pricing.display(value.service_fee))} '
+            f'<span data-copy-zh="服务费">fee</span></p>'
+            if value is not None else
+            '<p class="offer-tier-meta muted" data-copy-zh="需要记录美元成本">'
+            'Needs recorded USD costs</p>'
+        )
+        price_cls = "offer-tier-price" if value is not None else "offer-tier-price muted"
+        cards.append(
+            f'<article class="offer-tier"><div class="offer-tier-top">{kind_badge}</div>'
+            f'<div class="offer-tier-brands">{brands}</div>'
+            f'<div class="{price_cls}">{escape(rate)}</div>{card_meta}</article>'
+        )
+        rows.append(
+            f'<tr><th scope="row">{kind_badge}</th><td>{brands}</td><td>'
+            f'{hosting_invoice}</td><td>{ip_invoice}</td><td>{supplier}</td><td>'
+            f'{service_fee}</td><td><strong>{escape(rate)}</strong></td></tr>'
+        )
+    tiers = ('<div class="offer-tier-grid">' + ''.join(cards) + '</div>' if cards else
+             '<p class="quiet">No enabled machine offers yet. Configure an enabled machine’s '
+             'Providers, IP type &amp; price under Manage.</p>')
     table = ('<div class="offer-costs" role="region" '
-             'aria-label="Machine supplier costs and prices" tabindex="0"><table><thead><tr>'
+             'aria-label="Provider and IP type supplier costs and prices" tabindex="0">'
+             '<table><thead><tr>'
              + ''.join(f'<th scope="col">{admin_label(label)}</th>' for label in (
-                 "Machine", "Providers / IP type", "Hosting invoice", "IP invoice",
+                 "IP type", "Providers", "Hosting invoice", "IP invoice",
                  "Resource / month", "Service fee / month", "Customer / month"))
              + '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>' if rows else
              '<p class="quiet">No enabled machine offers yet. Configure an enabled machine’s '
              'Providers, IP type &amp; price under Manage.</p>')
     return ('<section class="admin-block admin-pricing"><h2 id="price" '
-        'data-copy-zh=\"Alpha 槽位价格\">Alpha slot pricing</h2>'
+            'data-copy-zh="Alpha 槽位价格">Alpha slot pricing</h2>'
             '<div class="card offer-pricing"><p class="admin-section-intro" '
-            'data-copy-zh="槽位的每月价格。展开明细可查看供应商成本。">'
-            'Monthly slot prices. Open the breakdown to review supplier costs.</p>'
-            '<details class="admin-price-details"><summary data-copy-zh=\"查看价格与成本明细\">'
-                'View prices and cost breakdown</summary>'
+            'data-copy-zh="按供应商与 IP 类型（ISP / 住宅 IP）汇总的每月槽位价格。'
+            '展开明细可查看供应商成本。">'
+            'Monthly slot prices by provider and IP type (ISP / Residential). '
+            'Open the breakdown to review supplier costs.</p>'
+            + tiers
+            + '<details class="admin-price-details"><summary data-copy-zh="查看供应商成本明细">'
+            'View supplier cost breakdown</summary>'
             '<p class="offer-rule"><strong>Recorded monthly resource cost + '
             'max($2.00, 10% of resource cost)</strong> · same formula for ISP, residential '
             'and datacenter.</p>'
             + table
-            + '<p class="note" data-copy-zh=\"自然月成本保持原值；30 '
-                '天成本 × 365 / 360；年成本 ÷ 12。'
-                '资源成本与服务费分别四舍五入到美分后相加。美元报价优先显示，不自动换汇。外币账单需先记录运营方换算的美元成本，缺少完整美元成本时不提供报价。\">'
-                'Calendar-month costs stay unchanged; 30-day costs × 365 / 360; '
+            + '<p class="note" data-copy-zh="自然月成本保持原值；30 '
+            '天成本 × 365 / 360；年成本 ÷ 12。'
+            '资源成本与服务费分别四舍五入到美分后相加。美元报价优先显示，不自动换汇。外币账单需先记录运营方换算的美元成本，缺少完整美元成本时不提供报价。">'
+            'Calendar-month costs stay unchanged; 30-day costs × 365 / 360; '
             'annual costs ÷ 12. Round the combined USD resource cost to cents, round the '
             'service fee to cents, then add them. USD is listed first; currencies are never '
             'converted automatically. Record operator-converted USD costs before quoting '
             'foreign invoices. Missing or unconverted costs leave pricing unavailable.</p>'
-            '<p class="note" data-copy-zh=\"在对应槽位的“管理 → '
-                '供应商、IP 类型与价格”中编辑。品牌、'
-                '网络类型和月度成本明细公开展示，原始账单仅管理员可见。'
-                    'Alpha 初期价格可能适用于后续新购或余额续费，'
-                    '需由用户确认报价；'
-                '已约定时段及现有月租方案保持已确认价格。'
-                    '余额购买为单次付款，自动续费需要单独确认。'
-                    '供应商订阅和 API 用量另行计算。\">Edit each '
-                'machine under its slot’s Manage → Providers, IP type '
+            '<p class="note" data-copy-zh="在对应槽位的“管理 → '
+            '供应商、IP 类型与价格”中编辑。品牌、'
+            '网络类型和月度成本明细公开展示，原始账单仅管理员可见。'
+            'Alpha 初期价格可能适用于后续新购或余额续费，'
+            '需由用户确认报价；'
+            '已约定时段及现有月租方案保持已确认价格。'
+            '余额购买为单次付款，自动续费需要单独确认。'
+            '供应商订阅和 API 用量另行计算。">Edit each '
+            'machine under its slot’s Manage → Providers, IP type '
             '&amp; price. Brands, network type and the normalized monthly cost breakdown are '
             'public; raw invoices remain here. Introductory Alpha pricing may change for new '
             'purchases or credit renewals: provide the current quote for confirmation and honor '

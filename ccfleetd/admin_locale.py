@@ -24,6 +24,7 @@ LABELS_ZH = {
     "critical": "严重",
     "disabled": "已停用",
     "Machine": "机器",
+    "Providers": "供应商",
     "Providers / IP type": "供应商 / IP 类型",
     "Hosting invoice": "主机账单",
     "IP invoice": "IP 账单",
