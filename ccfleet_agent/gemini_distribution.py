@@ -80,6 +80,10 @@ EDITOR_HISTORY = (
     ("0.2.31", "6522f6901a098fcf73d486024571a49a8ce7cc6e", {
         "native-terminal": "7b24917692569b5dc9fec79d7007c5e83a30fb241fd1fc9d76965ec4dfc33482",
     }),
+    # Subsequent native clients embed the helper. Keep the last downloadable pin.
+    ("0.2.33", "71a489c2c775d2146417ee3942de37f92b08ed2e", {
+        "native-terminal": "e22b4eaf6a3bc5fbbaacdae5cfb465b6d3b91542c601e05ef102bae1941c1eca",
+    }),
 )
 
 

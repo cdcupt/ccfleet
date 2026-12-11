@@ -6,6 +6,7 @@ import json
 import os
 import runpy
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -694,12 +695,13 @@ def test_desktop_auxiliary_request_keeps_a_held_call(monkeypatch, tmp_path):
 def test_desktop_environment_isolates_the_app(tmp_path, monkeypatch):
     monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", "https://example.invalid")
     monkeypatch.setenv("GEMINI_API_KEY", "account-key")
-    env = terminal.desktop_environment(tmp_path, tmp_path / "tmp", "http://127.0.0.1:1", "session-key")
+    models = ("gemini-fixture-a", "gemini-fixture-b")
+    env = terminal.desktop_environment(tmp_path, tmp_path / "tmp", "http://127.0.0.1:1", "session-key", models)
     assert env["HOME"] == str(tmp_path) and env["TMPDIR"] == str(tmp_path / "tmp")
     assert env["AGY_LLM_GATEWAY_URL"] == "http://127.0.0.1:1"
     assert env["AGY_LLM_GATEWAY_API_KEY"] == "session-key"
     assert env["AGY_LLM_GATEWAY_WIRE_PROTOCOL"] == "genai"
-    assert env["AGY_LLM_GATEWAY_MODELS"] == terminal.DESKTOP_MODEL
+    assert env["AGY_LLM_GATEWAY_MODELS"] == ",".join(models)
     assert "GEMINI_API_KEY" not in env and "GOOGLE_GEMINI_BASE_URL" not in env
 
 
@@ -1206,6 +1208,7 @@ def test_desktop_propagates_the_gui_exit_status(tmp_path, monkeypatch, status, e
                         lambda **kw: contextlib.nullcontext(str(tmp_path)))
     monkeypatch.setattr(terminal, "child", lambda *a, **kw: contextlib.nullcontext(
         SimpleNamespace(poll=lambda: status)))
+    monkeypatch.setattr(terminal, "desktop_models", lambda _: ())
     assert terminal.run_desktop(tmp_path, [], profile=tmp_path / "profile") == expected
 
 
@@ -1305,3 +1308,144 @@ def test_unsupported_attachment_never_replays_an_older_prompt(tmp_path, monkeypa
     request["contents"].append({"role": "user", "parts": [{"inlineData": {}}]})
     with pytest.raises(ValueError, match="accepts text"):
         desktop.dispatch("/v1beta/models/gemini:streamGenerateContent", request)
+
+
+@pytest.mark.parametrize("models", [[], ["-flag"], ["a,b"], [42], ["a"] * 257, "model"])
+def test_desktop_rejects_invalid_catalog(models):
+    with pytest.raises(ValueError, match="invalid model list"):
+        terminal.validated_models(models)
+
+
+def test_older_slot_keeps_legacy_default_without_sending_a_model(tmp_path, monkeypatch, capsys):
+    replies = iter([{"ready": "ccfleet-native-v1"}])
+    proc = relay()
+    monkeypatch.setattr(terminal, "child", lambda *a, **kw: contextlib.nullcontext(proc))
+    monkeypatch.setattr(terminal, "handshake", lambda *_: next(replies))
+    assert terminal.desktop_models(["old-slot"]) == ()
+    assert proc.stdin.getvalue() == b""
+    assert "Update the CCFleet slot service" in capsys.readouterr().err
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    monkeypatch.setattr(session, "_take", lambda turn: {"answer": "ok"})
+    session.dispatch("/v1beta/models/gemini-3.8-flash:streamGenerateContent", desktop_body())
+    hello, prompt = frames(session.relay.stdin)
+    assert "model" not in hello["hello"] and "model" not in prompt
+
+
+def test_model_switch_during_tool_approval_finishes_the_original_turn(tmp_path, monkeypatch):
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    session.desktop_models = ("model-a", "model-b")
+    events = iter([{"call": "c" * 32, "name": "read_file", "args": {"Path": "/x"}},
+                   {"answer": "done"}])
+    monkeypatch.setattr(session, "_take", lambda turn: next(events))
+    session.dispatch("/v1beta/models/model-a:streamGenerateContent", desktop_body())
+    outcome = desktop_body(response={"name": "read_file", "response": {"text": "fixture"}})
+    session.dispatch("/v1beta/models/model-b:streamGenerateContent", outcome)
+    hello, first, result = frames(session.relay.stdin)
+    assert hello["hello"]["model"] == first["model"] == "model-a"
+    assert result == {"turn": first["turn"], "call": "c" * 32, "result": {"text": "fixture"}}
+
+
+def test_desktop_picker_carries_history_only_within_the_active_chat(tmp_path, monkeypatch):
+    log = tmp_path / "started.jsonl"
+    executable = tmp_path / "agy"
+    executable.write_text(f"""#!{sys.executable}
+import json, sys
+from pathlib import Path
+args = sys.argv[1:]
+if args == ["--output-format", "json", "models"]:
+    print(json.dumps({{"command": {{"data": {{"models": [{{"id": "model-a"}}, {{"id": "model-b"}}, {{"id": "unsupported/alias"}}]}}}}}}))
+    sys.exit(0)
+model = args[args.index("--model") + 1]
+assert "--conversation" not in args
+print(json.dumps({{"event":"init","conversation_id":{CHAT_TWO!r}}}), flush=True)
+for line in sys.stdin:
+    with Path({str(log)!r}).open("a") as out:
+        print(json.dumps([model, json.loads(line)["message"]["content"]]), file=out)
+    print(json.dumps({{"event":"result","result":{{"status":"SUCCESS","response":model}}}}), flush=True)
+""")
+    executable.chmod(0o700)
+    # Exercise the framed protocol over pipes with a fixture in place of Google’s CLI.
+    code = """
+import sys, tempfile
+sys.path.insert(0, sys.argv[1])
+from ccfleet_agent import gemini_native_terminal as t
+temporary_directory = tempfile.TemporaryDirectory
+t.tempfile.TemporaryDirectory = lambda **kw: temporary_directory(prefix="cfm-", dir="/tmp")
+raise SystemExit(t.bridge(sys.stdin.buffer, sys.stdout.buffer, sys.argv[2], lambda: True))
+"""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    cmd = [sys.executable, "-c", code, str(ROOT), str(executable)]
+    desktop = terminal.Desktop(cmd, tmp_path, tmp_path)
+    desktop.models = terminal.desktop_models(cmd)
+    assert desktop.models == ("model-a", "model-b") and not log.exists()
+    original_take = terminal.Session._take
+    monkeypatch.setattr(terminal.Session, "_take", lambda s, t: original_take(s, t, timeout=10))
+
+    def ask(model, prompt="first marker", chat=CHAT_ONE):
+        url = f"/v1beta/models/{model}:streamGenerateContent"
+        return desktop.dispatch(url, desktop_body(prompt, chat=chat))[1]
+
+    try:
+        with pytest.raises(ValueError, match="offered by the slot"):
+            ask("unavailable")
+        assert not log.exists()
+        assert b"model-a" in ask("model-a")
+        assert b"model-b" in ask("model-b")  # Same body over a different model route.
+        assert b"model-b" in ask("model-b")
+        assert b"model-a" in ask("model-a", "back again")
+        assert b"model-b" in ask("model-b", "separate chat", CHAT_TWO)
+        first, forward, reverse, separate = map(json.loads, log.read_text().splitlines())
+        assert first == ["model-a", "first marker"]
+        assert forward[0] == "model-b" and '{"user":"first marker"}' in forward[1]
+        assert '{"assistant":"model-a"}' in forward[1] and forward[1].endswith("first marker")
+        assert reverse[0] == "model-a" and '{"assistant":"model-b"}' in reverse[1]
+        assert reverse[1].count('{"user":"first marker"}') == 2
+        assert reverse[1].endswith("back again")
+        assert separate == ["model-b", "separate chat"]
+    finally:
+        desktop.close()
+
+
+def test_slot_rejects_unlisted_models_even_in_a_paired_session():
+    turn = {"turn": "t", "prompt": "hello", "model": "unlisted"}
+    bridge = terminal.Bridge(packet(turn), io.BytesIO(), "/bin/true", lambda: True)
+    bridge.models, bridge.model = ("offered",), "offered"
+    with pytest.raises(ValueError, match="unavailable"):
+        bridge._transport()
+    assert bridge.submitted == 0 and bridge.turn is None
+
+
+@pytest.mark.parametrize("family,level,expected", [
+    ("gemini-4-neon", "MEDIUM", "gemini-4-neon-medium"),
+    ("gemini-4-neon", "EXTRA_HIGH", "gemini-4-neon-xhigh"),
+    ("gemini-4-neon-medium", None, "gemini-4-neon-medium"),
+    ("ccfleet-gemini-pro-orchestrator-neon", None, "gemini-pro-orchestrator-neon"),
+])
+def test_stock_desktop_picker_routes_its_selected_effort(tmp_path, monkeypatch, family, level, expected):
+    desktop = terminal.Desktop([], tmp_path, tmp_path)
+    desktop.models = ("gemini-4-neon-medium", "gemini-4-neon-xhigh", "gemini-pro-orchestrator-neon")
+    session = FakeSession()
+    monkeypatch.setattr(desktop, "_connect", lambda: session)
+    body = desktop_body()
+    body["generationConfig"] = {"thinkingConfig": {"includeThoughts": True, "thinkingLevel": level}}
+    try:
+        desktop.dispatch(f"/v1beta/models/{family}:streamGenerateContent?alt=sse", body)
+        assert session.paths == [f"/v1beta/models/{expected}:streamGenerateContent"]
+        body["generationConfig"]["thinkingConfig"]["thinkingLevel"] = "LOW"
+        with pytest.raises(ValueError, match="offered by the slot"):
+            desktop.dispatch("/v1beta/models/gemini-4-neon:streamGenerateContent", body)
+    finally:
+        desktop.close()
+
+
+def test_oversized_model_handoff_keeps_original_session(monkeypatch):
+    switch = {"turn": "t", "prompt": "switch please", "model": "b"}
+    incoming = io.BytesIO(packet(switch).read() + packet({"bye": True}).read())
+    bridge = terminal.Bridge(incoming, io.BytesIO(), "/bin/true", lambda: True)
+    bridge.models, bridge.model = ("a", "b"), "a"
+    monkeypatch.setattr(terminal, "LIMIT", 512)
+    bridge._record({"tool": "read_file", "outcome": {"text": "界" * 175}})
+    assert bridge.history is None
+    assert bridge._transport() is None
+    assert bridge.model == "a" and bridge.turn is None
+    assert "too long" in frames(bridge.out)[0]["failed"]
