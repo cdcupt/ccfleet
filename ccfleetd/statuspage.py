@@ -36,70 +36,85 @@ DAY_CLASS = {status.GREEN: "g", status.YELLOW: "y", status.RED: "r", status.NO_D
 REFRESH = '<meta http-equiv="refresh" content="60">'
 
 STATUS_CSS = """
-/* The status page: a banner saying it in a line, then each part of the service
-   with its last ninety days, a square a day. */
-.st-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:20px 24px;
-margin:0 0 20px;border:1px solid var(--rule);border-radius:var(--radius);
+/* The status page: clear top banner, 90-day uptime first, then balanced health,
+   resource bars, performance, and per-machine sheet. */
+.st-banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:22px 26px;
+margin:0 0 22px;border:1px solid var(--rule);border-radius:var(--radius);
 background:var(--panel);box-shadow:var(--shadow)}
-.st-banner strong{font-family:var(--serif);font-size:22px;font-weight:500;letter-spacing:-.015em}
-.st-banner.green{background:var(--ok-bg);border-color:var(--ok-line)}
-.st-banner.yellow{background:var(--warn-bg);border-color:var(--warn-line)}
-.st-banner.red{background:var(--bad-bg);border-color:var(--bad-line)}
+.st-banner strong{font-family:var(--serif);font-size:23px;font-weight:500;letter-spacing:-.018em}
+.st-banner.green{background:var(--ok-bg);border-color:var(--ok-line);
+border-left:4px solid var(--ok)}
+.st-banner.yellow{background:var(--warn-bg);border-color:var(--warn-line);
+border-left:4px solid var(--warn)}
+.st-banner.red{background:var(--bad-bg);border-color:var(--bad-line);
+border-left:4px solid var(--bad)}
 .st-banner .st-dot{width:11px;height:11px}
-.st-since{color:var(--muted);font-size:14.5px}
-.st-overall{margin-left:auto;color:var(--muted);font-size:14px;font-weight:560}
-.st-list{padding:4px 24px}
+.st-since{color:var(--muted);font-size:14px}
+.st-overall{margin-left:auto;padding:5px 12px;border-radius:999px;background:var(--panel);
+border:1px solid var(--rule-soft);color:var(--ink);font-size:13px;font-weight:620;
+font-variant-numeric:tabular-nums}
+.st-list{padding:8px 26px 10px;margin:0 0 22px}
 .st-comp{padding:20px 0 18px;border-bottom:1px solid var(--rule-soft)}
 .st-comp:last-child{border-bottom:0}
-.st-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 12px}
-.st-head h2{font-size:17px;margin:0}
-.st-word{margin-left:auto;font-size:14px;font-weight:650}
+.st-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px}
+.st-head h2{font-family:var(--serif);font-size:19px;font-weight:500;margin:0}
+.st-word{margin-left:auto;font-size:13.5px;font-weight:650}
 .st-word.green{color:var(--ok)}.st-word.yellow{color:var(--warn)}.st-word.red{color:var(--bad)}
 .st-bar{display:flex;gap:2.5px;height:36px;align-items:stretch}
 .st-bar .d{flex:1 1 0;min-width:0;border-radius:3px;background:var(--rule);
 transition:transform .2s var(--ease),opacity .2s var(--ease)}
-.st-bar .d:hover{transform:scaleY(1.08);opacity:.88}
+.st-bar .d:hover{transform:scaleY(1.1);opacity:.88}
 .st-bar .g{background:var(--ok)}.st-bar .y{background:var(--warn)}.st-bar .r{background:var(--bad)}
 .st-scale{display:flex;justify-content:space-between;gap:10px;margin-top:8px;
-font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .st-scale .d30{display:none}
-.st-key{padding:6px 24px 20px}
-.st-key>h2{margin:18px 0 0}
+.st-key{padding:10px 26px 22px;margin:0}
+.st-key>h2{margin:14px 0 0;font-family:var(--serif);font-size:22px;font-weight:500}
 .st-key ul{list-style:none;padding:0;margin:12px 0 16px;display:grid;
 grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px}
-.st-key li{display:flex;align-items:baseline;gap:9px;margin:0;font-size:14.5px}
+.st-key li{display:flex;align-items:baseline;gap:9px;margin:0;font-size:14px}
 .st-key .sq{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none;
 background:var(--rule);transform:translateY(1px)}
 .st-key .sq.g{background:var(--ok)}.st-key .sq.y{background:var(--warn)}
 .st-key .sq.r{background:var(--bad)}
-.st-performance{padding:26px 28px;margin:0 0 20px;scroll-margin-top:100px}
+.st-performance{padding:26px 28px;margin:0 0 22px;scroll-margin-top:100px}
 .st-performance h2{margin:0;font-family:var(--serif);font-size:24px;font-weight:500;
 letter-spacing:-.018em}
 .st-performance .sub{margin:6px 0 18px}
-.st-perf-window{display:block;margin-top:5px;font-size:13px;color:var(--muted)}
+.st-perf-window{display:block;margin-top:4px;font-size:12.5px;color:var(--muted)}
 .st-perf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;
 margin:0 0 14px}
 .st-perf-metric{min-width:0;padding:18px 20px;border:1px solid var(--rule);
-border-radius:var(--radius-md);background:var(--inset);
+border-radius:var(--radius-md);background:var(--surface-subtle);
 transition:transform .24s var(--ease),border-color .2s var(--ease)}
 .st-perf-metric:hover{transform:translateY(-2px);border-color:var(--ink)}
-.st-perf-metric dt{font-size:13px;line-height:1.5;font-weight:600;color:var(--muted)}
+.st-perf-grid.is-waiting .st-perf-metric{padding:14px 16px;background:var(--panel);
+border-style:dashed}
+.st-perf-grid.is-waiting .st-perf-metric dd{font-size:24px;color:var(--muted);margin:4px 0}
+.st-perf-metric dt{font-size:12.5px;line-height:1.45;font-weight:620;color:var(--muted)}
 .st-perf-metric dd{margin:8px 0 6px;font-family:var(--serif);font-size:32px;font-weight:500;
 line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.025em;overflow-wrap:anywhere}
-.st-perf-metric p{font-size:12.5px;line-height:1.55;margin:0;color:var(--muted)}
+.st-perf-metric p{font-size:12.5px;line-height:1.55;margin:0;color:var(--muted);
+font-family:var(--sans);letter-spacing:0}
 .st-perf-samples{font-weight:580;color:var(--ink)!important;margin-bottom:4px!important}
+.st-res-bar{height:6px;border-radius:999px;background:var(--rule-soft);overflow:hidden;
+margin:8px 0 10px}
+.st-res-fill{display:block;height:100%;border-radius:999px;background:var(--ok);
+transition:width .5s var(--ease)}
+.st-res-fill.warn{background:var(--warn)}.st-res-fill.bad{background:var(--bad)}
 .st-perf-note{margin:8px 0;font-size:13px;color:var(--muted)}
 .st-perf-help{border-top:1px solid var(--rule-soft);margin-top:14px;padding-top:12px}
 .st-perf-help summary{cursor:pointer;color:var(--acc);font-weight:620;font-size:14px}
 .st-perf-help p,.st-perf-help li{font-size:13.5px;line-height:1.65}
 .st-perf-help ul{margin-bottom:8px}
 .st-machine-service{grid-template-columns:repeat(2,minmax(0,1fr))}
-.st-machine-subhead{font-size:14.5px;font-weight:650;margin:20px 0 10px}
-.st-machines{padding:26px 28px;margin:0 0 20px;scroll-margin-top:100px}
+.st-machine-subhead{font-size:13px;font-weight:660;letter-spacing:.04em;text-transform:uppercase;
+color:var(--muted);margin:22px 0 10px}
+.st-machines{padding:26px 28px;margin:0 0 22px;scroll-margin-top:100px}
 .st-machines>h2{margin:0;font-family:var(--serif);font-size:24px;font-weight:500;
 letter-spacing:-.018em}
-.st-machine-sheet{overflow:auto;border:1px solid var(--rule-soft);border-radius:var(--radius-md);
-margin-top:14px;background:
+.st-machine-sheet{overflow-x:auto;max-width:100%;border:1px solid var(--rule-soft);
+border-radius:var(--radius-md);margin-top:14px;background:
 linear-gradient(90deg,var(--panel) 30%,transparent),
 linear-gradient(90deg,transparent,var(--panel) 70%) 100% 0,
 radial-gradient(farthest-side at 0 50%,rgba(20,20,19,.11),transparent),
@@ -109,57 +124,69 @@ background-size:36px 100%,36px 100%,12px 100%,12px 100%;
 background-attachment:local,local,scroll,scroll}
 .st-machine-table{width:100%;min-width:0;border-collapse:collapse;table-layout:fixed;font-size:14px}
 .st-machine-table th,.st-machine-table td{text-align:left;vertical-align:middle;
-padding:12px 14px;border-bottom:1px solid var(--rule-soft);white-space:normal;
+padding:14px 16px;border-bottom:1px solid var(--rule-soft);white-space:normal;
 overflow-wrap:break-word}
 .st-machine-table thead th{font-size:12px;font-weight:640;color:var(--muted);
 background:var(--surface-subtle);border-bottom:1px solid var(--rule);white-space:nowrap}
 .st-machine-table tbody tr{transition:background-color .14s var(--ease)}
 .st-machine-table tbody tr:hover{background:var(--surface-subtle)}
-.st-machine-table th:first-child{width:42%}.st-machine-table th:nth-child(2){width:24%}
-.st-machine-table td:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.st-machine-table th:first-child{width:46%}.st-machine-table th:nth-child(2){width:18%}
+.st-machine-table td:last-child{white-space:normal;font-variant-numeric:tabular-nums}
 .st-machine-table tbody th{font-weight:650;text-transform:none;letter-spacing:normal;
 background:none}
 .st-machine-table tbody tr:last-child th,.st-machine-table tbody tr:last-child td{border-bottom:0}
 .st-machine-row{scroll-margin-top:100px}
-.st-machine-state{display:inline-flex;align-items:center;gap:8px;max-width:100%;white-space:nowrap}
-.st-machine-state .st-word{margin:0;font-size:13.5px;white-space:nowrap}
-.st-machine-name{display:block;color:var(--muted);font-size:12px;font-weight:450;margin-top:2px}
+.st-machine-state{display:inline-flex;align-items:center;gap:8px;max-width:100%;white-space:nowrap;
+padding:4px 11px;border-radius:999px;border:1px solid var(--rule-soft);
+background:var(--surface-subtle)}
+.st-machine-state.st-state-green{background:var(--ok-bg);border-color:var(--ok-line)}
+.st-machine-state.st-state-yellow{background:var(--warn-bg);border-color:var(--warn-line)}
+.st-machine-state.st-state-red{background:var(--bad-bg);border-color:var(--bad-line)}
+.st-machine-state .st-word{margin:0;font-size:13px;white-space:nowrap}
+.st-machine-name{display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:2px;
+font-family:var(--mono)}
 .st-machine-table time{font-size:13px;color:var(--muted)}
 .st-machine-empty{color:var(--muted)}
-.st-diagnosis{padding:26px 28px;margin:0 0 20px}
-.st-diagnosis h2{margin:0 0 8px;font-family:var(--serif);font-size:24px;font-weight:500;
+.st-diagnosis{padding:26px 28px;margin:0 0 22px}
+.st-diagnosis h2{margin:0 0 6px;font-family:var(--serif);font-size:24px;font-weight:500;
 letter-spacing:-.018em}
-.st-health-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));
-gap:14px;margin:14px 0;align-items:start}
+.st-health-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));
+gap:14px;margin:16px 0;align-items:stretch}
 .st-health-item{min-width:0;display:flex;flex-direction:column;background:var(--surface-subtle);
 border:1px solid var(--rule-soft);border-radius:var(--radius-md);padding:16px 18px}
-.st-health-item h3{font-size:15.5px;margin:0 0 8px}
-.st-health-item .health-check{margin:0 0 8px;background:var(--panel)}
+.st-health-item.st-health-platform{grid-column:1/-1;background:var(--panel);
+border-color:var(--rule)}
+.st-health-item.st-health-platform .health-metrics{grid-template-columns:repeat(auto-fit,
+minmax(min(100%,145px),1fr));gap:8px 14px;margin:10px 0 6px}
+.st-health-item .health-metric{padding:5px 10px;border-radius:8px;background:var(--surface-subtle);
+border:1px solid var(--rule-soft);color:var(--ink);font-weight:520}
+.st-health-item h3{font-size:15.5px;margin:0 0 10px;font-weight:660}
+.st-health-item .health-check{margin:0 0 8px;background:var(--panel);flex:1 1 auto}
 .st-health-item .health-check:last-child{margin-bottom:0}
-.st-health-item>.st-health-help{margin:4px 0 0}
+.st-health-item>.st-health-help{margin:6px 0 0}
 .st-health-help{font-size:13px;color:var(--muted);line-height:1.65}
 @media (max-width:760px){
 .st-performance,.st-machines,.st-diagnosis{padding:22px 18px}
+.st-perf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .st-perf-metric{padding:15px}.st-perf-metric dd{font-size:26px}}
 @media (max-width:560px){.st-bar{gap:1.5px;height:30px}
+.st-banner{padding:16px 18px}
 .st-bar .d:nth-child(-n+60){display:none}.st-scale .d90{display:none}
-.st-scale .d30{display:inline}.st-overall{margin-left:0;flex-basis:100%}
+.st-scale .d30{display:inline}.st-overall{margin-left:0;flex-basis:auto}
 .st-list,.st-key{padding-left:16px;padding-right:16px}
 .st-key ul{grid-template-columns:minmax(0,1fr)}
 .st-performance{padding:18px 16px}
 .st-perf-grid{grid-template-columns:minmax(0,1fr);gap:10px}
 .st-perf-metric{padding:14px}
 .st-perf-metric dd{font-size:24px;margin:5px 0}
-.st-machines{padding:18px 16px}.st-machine-table{table-layout:auto;min-width:480px}
+.st-machines{padding:18px 16px}.st-machine-table{table-layout:auto;min-width:460px}
 .st-machine-table th:first-child,.st-machine-table th:nth-child(2){width:auto}
 .st-machine-table thead th,.st-machine-table tbody th>.bi-inline{white-space:nowrap}
 .st-machine-table th,.st-machine-table td{padding:10px 10px}
 .st-diagnosis{padding:18px 16px}
-.st-health-grid{gap:0}
-.st-health-item{padding:14px 0 6px;border:0;border-top:1px solid var(--rule-soft);
-border-radius:0;background:transparent}
-.st-health-item:first-child{border-top:0;padding-top:4px}
-.st-health-item .health-check{padding:10px 12px;background:var(--surface-subtle)}}
+.st-health-grid{gap:10px}
+.st-health-item{padding:14px;border-radius:10px;background:var(--surface-subtle)}
+.st-health-item .health-check{padding:10px 12px;background:var(--panel)}}
 """
 
 
@@ -213,7 +240,7 @@ def diagnosis_panel(store: Any, report: Optional[Mapping[str, Any]], now: float)
     return ('<section class="card st-diagnosis" id="health-checks"><h2>'
             + label("Where is the problem?", "哪里出了问题？", inline=True) + '</h2><p>'
             + label(*message, inline=True) + '</p><div class="st-health-grid">'
-            '<article class="st-health-item"><h3>'
+            '<article class="st-health-item st-health-platform"><h3>'
             + label("CC Fleet platform", "CC Fleet 平台", inline=True) + '</h3>'
             + status.health_html(platform, now) + '<p class="st-health-help">'
             + label("On our DMIT deployment, this is the website and gateway server. "
@@ -462,7 +489,7 @@ def machine_details_panel(details: Sequence[status.MachineDetail],
             f'<th scope="row" id="{identity}-title">'
             + label(f"Machine {number}", f"主机 {number}", inline=True)
             + operator_name + offer_ui.compact((nodes or {}).get(detail.node_id) or {})
-            + '</th><td><span class="st-machine-state">'
+            + f'</th><td><span class="st-machine-state st-state-{level}">'
             f'<span class="st-dot {level}" aria-hidden="true"></span>'
             + f'<span class="st-word {level}">'
             + label(status.WORDS[level], WORDS_ZH[level], inline=True)
@@ -524,7 +551,8 @@ def performance_panel(report: Mapping[str, Any], now: float) -> str:
          "At the observing relay; higher is faster for comparable models and workloads.",
          "在转发点观测；模型和工作负载相近时，数值越高表示交付越快。", output_samples),
     )
-    grid = '<dl class="st-perf-grid">' + ''.join(
+    grid_cls = "st-perf-grid" if (ready or throughput_ready) else "st-perf-grid is-waiting"
+    grid = f'<dl class="{grid_cls}">' + ''.join(
         '<div class="st-perf-metric"><dt>' + label(en, zh, inline=True)
         + '</dt><dd>' + value
         + ('<p class="st-perf-samples">' + samples + '</p>' if samples else '')
@@ -709,12 +737,24 @@ def _machine_capacity(used: Any, total: Any) -> str:
                  _machine_bytes(used) + " / " + _machine_bytes(total), inline=True)
 
 
-def _machine_cards(cards: Sequence[tuple[str, str, str, str]], service: bool = False) -> str:
+def _machine_bar(value: Any) -> str:
+    number = _machine_number(value)
+    if number is None:
+        return ""
+    pct = max(0.0, min(100.0, number))
+    tone = " bad" if pct >= 85 else " warn" if pct >= 70 else ""
+    return (
+        '<div class="st-res-bar" aria-hidden="true">'
+        f'<i class="st-res-fill{tone}" style="width:{pct:.1f}%"></i></div>'
+    )
+
+
+def _machine_cards(cards: Sequence[tuple[str, str, str, str, Any]], service: bool = False) -> str:
     style = 'st-perf-grid st-machine-service' if service else 'st-perf-grid'
     return '<dl class="' + style + '">' + ''.join(
         '<div class="st-perf-metric"><dt>' + label(en, zh, inline=True)
-        + '</dt><dd>' + value + '<p>' + note + '</p></dd></div>'
-        for en, zh, value, note in cards
+        + '</dt><dd>' + value + _machine_bar(raw) + '<p>' + note + '</p></dd></div>'
+        for en, zh, value, note, raw in cards
     ) + '</dl>'
 
 
@@ -730,17 +770,20 @@ def machine_panel(report: Mapping[str, Any], now: float) -> str:
     cards = (
         ("Host CPU use", "主机 CPU 占用", _machine_percent(host.get("cpu_pct")),
          label("Across the whole gateway VPS; averaged over the sample interval.",
-               "整台网关 VPS 的执行占用，按采样区间计算平均值。", inline=True)),
+               "整台网关 VPS 的执行占用，按采样区间计算平均值。", inline=True),
+         host.get("cpu_pct")),
         ("Estimated host memory used", "主机内存估算占用",
          _machine_percent(host.get("memory_pct")),
          _machine_capacity(host.get("memory_used_bytes"), host.get("memory_total_bytes"))
          + '<br>' + label("Used / total · based on memory available to apps.",
-                          "已用 / 总量 · 根据系统可供应用使用的内存估算。", inline=True)),
+                          "已用 / 总量 · 根据系统可供应用使用的内存估算。", inline=True),
+         host.get("memory_pct")),
         ("Fleet data filesystem", "Fleet 数据所在文件系统",
          _machine_percent(storage.get("used_pct")),
          _machine_capacity(storage.get("used_bytes"), storage.get("total_bytes"))
          + '<br>' + label("Used / total · storage capacity, not disk speed.",
-                          "已用 / 总量 · 表示容量占用，不是磁盘速度。", inline=True)),
+                          "已用 / 总量 · 表示容量占用，不是磁盘速度。", inline=True),
+         storage.get("used_pct")),
     )
     quota = _machine_number(service.get("cpu_quota_cores"))
     budget = label(
@@ -748,12 +791,14 @@ def machine_panel(report: Mapping[str, Any], now: float) -> str:
         f"CPU 配额：{quota:,.2f} 核" if quota is not None else "CPU 配额：未知", inline=True)
     service_cards = (
         ("Fleet CPU budget used", "Fleet CPU 配额占用",
-         _machine_percent(service.get("cpu_budget_pct")), budget),
+         _machine_percent(service.get("cpu_budget_pct")), budget,
+         service.get("cpu_budget_pct")),
         ("Fleet memory budget used", "Fleet 内存配额占用",
          _machine_percent(service.get("memory_pct")),
          _machine_capacity(service.get("memory_used_bytes"), service.get("memory_limit_bytes"))
          + '<br>' + label("Usage / limit · includes cache and kernel memory.",
-                          "统计占用 / 上限 · 包含缓存与内核内存。", inline=True)),
+                          "统计占用 / 上限 · 包含缓存与内核内存。", inline=True),
+         service.get("memory_pct")),
     )
     notes = {
         "partial": ("Some measurements are not available yet. A dash means unknown, not zero.",
@@ -911,9 +956,6 @@ def page(store: object, cfg: Config, viewer: Optional[Viewer], now: float,
             inline=True,
         )
         + "</span></div>"
-        + diagnosis_panel(store, machine_report, now)
-        + performance_panel(performance.summary(store, cfg, now), now)
-        + (machine_panel(machine_report, now) if machine_report is not None else '')
         + '<div class="card st-list">'
         + _component(
             SITE_NAME, status.GREEN, status.WORDS[status.GREEN], history.site, history.site_minutes
@@ -927,6 +969,9 @@ def page(store: object, cfg: Config, viewer: Optional[Viewer], now: float,
             group=True,
         )
         + "</div>"
+        + diagnosis_panel(store, machine_report, now)
+        + performance_panel(performance.summary(store, cfg, now), now)
+        + (machine_panel(machine_report, now) if machine_report is not None else '')
         + machine_details_panel(details, viewer, now,
                                 {node["id"]: node for node in store.list_nodes()})
         + KEY

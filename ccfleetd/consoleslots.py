@@ -107,22 +107,48 @@ def section(store: Store, csrf: str, now: float, *, cfg: Optional[Config] = None
                            credit_actor=credit_actor)
             + _slots_card(store, accounts, csrf, now, cfg=cfg))
     price = _price_card(store, csrf, now)
-    navigation = ('<nav class="admin-tasks" aria-label="Admin tasks">'
-        '<a href="#accounts"><span class="admin-task-icon" aria-hidden="true">$</span>'
-        '<span><strong data-copy-zh=\"账户与余额\">Accounts &amp; credit</strong>'
-        '<small data-copy-zh=\"为客户增加余额\">Add credit for a customer</small></span></a>'
-        '<a href="#slots"><span class="admin-task-icon" aria-hidden="true">▤</span>'
-        '<span><strong data-copy-zh=\"槽位与机器\">Slots &amp; machines</strong>'
-        '<small data-copy-zh=\"查看连接状态\">Check who is connected</small></span></a>'
-        '<a href="#price"><span class="admin-task-icon" aria-hidden="true">≡</span>'
-        '<span><strong data-copy-zh=\"月租价格\">Monthly prices</strong>'
-        '<small data-copy-zh=\"查看价格与供应商成本\">Review '
-            'prices and supplier costs</small></span></a>'
-        '<a href="#private-traffic"><span class="admin-task-icon" aria-hidden="true">⇅</span>'
+    icon_accounts = (
+        '<svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<circle cx="9" cy="8" r="3.5"/><path d="M3 19c0-3.2 2.7-5 6-5s6 1.8 6 5"/>'
+        '<path d="M16 7h5m-2.5-2.5v5"/></svg>'
+    )
+    icon_slots = (
+        '<svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<rect x="3" y="4" width="18" height="6" rx="1.8"/>'
+        '<rect x="3" y="14" width="18" height="6" rx="1.8"/>'
+        '<circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/></svg>'
+    )
+    icon_price = (
+        '<svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M12 3v18"/><path d="M16 7.5c0-1.7-1.8-3-4-3s-4 1.3-4 3 1.5 2.6 4 3.2 '
+        '4 1.4 4 3.3-1.8 3-4 3-4-1.3-4-3"/></svg>'
+    )
+    icon_traffic = (
+        '<svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M7 17V7m0 0-3 3m3-3 3 3"/><path d="M17 7v10m0 0-3-3m3 3 3-3"/></svg>'
+    )
+    navigation = (
+        '<nav class="admin-tasks" aria-label="Admin tasks">'
+        '<a href="#accounts"><span class="admin-task-icon" aria-hidden="true">'
+        f"{icon_accounts}</span>"
+        '<span><strong data-copy-zh="账户与余额">Accounts &amp; credit</strong>'
+        '<small data-copy-zh="为客户增加余额">Add credit for a customer</small></span></a>'
+        '<a href="#slots"><span class="admin-task-icon" aria-hidden="true">'
+        f"{icon_slots}</span>"
+        '<span><strong data-copy-zh="槽位与机器">Slots &amp; machines</strong>'
+        '<small data-copy-zh="查看连接状态">Check who is connected</small></span></a>'
+        '<a href="#price"><span class="admin-task-icon" aria-hidden="true">'
+        f"{icon_price}</span>"
+        '<span><strong data-copy-zh="月租价格">Monthly prices</strong>'
+        '<small data-copy-zh="查看价格与供应商成本">Review '
+        "prices and supplier costs</small></span></a>"
+        '<a href="#private-traffic"><span class="admin-task-icon" aria-hidden="true">'
+        f"{icon_traffic}</span>"
         '<span><strong data-copy-zh="网络与 API 流量">Network &amp; API traffic</strong>'
         '<small data-copy-zh="查看主机与槽位的实测用量">Measured '
-            'host and slot usage</small></span></a>'
-        '</nav>')
+        "host and slot usage</small></span></a>"
+        "</nav>"
+    )
     result = navigation + body + price
     return result + ('<style>' + wallet_ui.CSS + '</style>'
                      if cfg and cfg.usd_slot_credit_enabled else '')
@@ -555,16 +581,16 @@ def _own_row(slot: Mapping[str, Any], machine: _Machine,
 
 
 def _empty_row(machine: _Machine, look: _Look) -> str:
-    """A machine with no slot declared: nobody can claim it, so its Manage
-    starts open on declaring one."""
+    """A machine with no slot declared yet; Manage stays collapsed until opened."""
     node = machine.node
     keeper = _kept_for(node, look.accounts)
+    pills = [_pill("warn", "No slot declared"), *machine.pills]
     cells = (f'<div class="c-name">{_name(node["id"], [keeper] if keeper else [])}</div>'
              f'<div class="c-empty">{EMPTY_SAYS}</div>'
-             f'<div class="c-flags">{" ".join(machine.pills)}</div>')
+             f'<div class="c-flags">{" ".join(pills)}</div>')
     manage = (_advanced_part(machine, look.csrf) + _offer_part(node, look.csrf)
               + (_keep_part(node, look.csrf) if node.get("reserved_for") else ""))
-    return _row(node["id"], "", node["id"], cells, list(machine.notes), manage, opened=True,
+    return _row(node["id"], "", node["id"], cells, list(machine.notes), manage, opened=False,
                 row_key="empty-" + node["id"])
 
 
@@ -579,7 +605,7 @@ def _row(machine_id: str, state: str, shown: str, cells: str, notes: list[str], 
             f'data-state="{escape(state)}"><div class="slotline" '
             f'id="admin-line-{key}" data-fleet-readonly>{cells}</div>{said}{metadata}'
             f'<details class="manage"{" open" if opened else ""}>'
-            f'<summary data-copy-zh="管理 {escape(shown)}">Manage'
+            '<summary data-copy-zh="管理">Manage'
             f'<span class="vh"> {escape(shown)}</span> '
             '<span class="caret" aria-hidden="true">&#9662;</span></summary>'
             f'<div class="manage-panel">{manage}</div></details></div>')

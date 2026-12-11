@@ -11,6 +11,7 @@ LABELS_ZH = {
     "Fleet admin": "Fleet 管理后台",
     "Your machines": "我的机器",
     "Manage accounts, credit and slots.": "管理账户、余额与槽位。",
+    "Manage accounts, credit, slots and usage.": "管理账户、余额、槽位与用量。",
     "Check your machines and sign-in status.": "查看机器与登录状态。",
     "Waiting for you to paste a code": "等待您粘贴验证码",
     "Keeping up with a sign-in": "正在更新登录进度",
@@ -105,6 +106,8 @@ LABELS_ZH = {
     "Calendar month": "自然月",
     "30 days": "30 天",
     "Year": "年",
+    "No slot declared": "未声明槽位",
+    "Retired": "已退役",
     "Latest": "最新版",
     "Stable": "稳定版",
 }
