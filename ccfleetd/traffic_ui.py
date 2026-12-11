@@ -70,6 +70,9 @@ def network_panel(reading, *, title, attribution="machine", region_id=None):
         scope = label("Service network namespace · includes gateway, control "
                       "and other service traffic.",
                       "服务网络命名空间 · 包含网关、控制与其他服务流量。", inline=True)
+    elif attribution == "private_owner":
+        scope = label("Private owner Mac · Linux NIC byte counters are not collected on macOS.",
+                      "私有 Mac 节点 · macOS 节点不采集 Linux 网卡字节计数。", inline=True)
     else:
         scope = label("Machine NIC traffic · includes all applications and system activity, "
                       "not only model API requests.",
@@ -96,9 +99,16 @@ def network_panel(reading, *, title, attribution="machine", region_id=None):
                               "正在建立基线，需要两次有效观测才能统计传输总量。"),
                  "stale": ("Network reading is stale. Current transfer and rates are unknown.",
                            "网络观测已过期，当前传输量与速率未知。")}
-        source += '<p class="traffic-status">' + label(*words.get(state, (
-            "Network measurement unavailable. Unknown is not zero.",
-            "暂无网络观测；未知不是零。")), inline=True) + '</p>'
+        fallback = (
+            ("Not collected on private Mac nodes. Network transfer is not measured here "
+             "(unknown is not zero).",
+             "私有 Mac 节点未采集网卡流量，此处不统计网络传输量（未知不代表零）。")
+            if attribution == "private_owner"
+            else ("Network measurement unavailable. Unknown is not zero.",
+                  "暂无网络观测；未知不是零。")
+        )
+        source += '<p class="traffic-status">' + label(*words.get(state, fallback),
+                                                      inline=True) + '</p>'
         if network.number(reading.get("observed_at")):
             source += '<p class="traffic-meta">' + label("Last observation: ", "最近观测：",
                                                         inline=True)
@@ -110,33 +120,56 @@ def network_panel(reading, *, title, attribution="machine", region_id=None):
         inline=True) + '</p></section>'
 
 
-def api_panel(reading, *, fleet=False, reporting=None, eligible=None, region_id=None):
+def api_panel(reading, *, fleet=False, reporting=None, eligible=None, region_id=None,
+              scope="bound_slot_relay"):
     reading = reading if isinstance(reading, Mapping) else {}
+    private_ledger = scope == "private_owner_ledger"
     source = '<section class="traffic-panel"' + _region(region_id) + '><h3>' + label(
         "Model API usage", "模型 API 用量", inline=True) + '</h3><p class="traffic-meta">'
-    source += label("Last 7 UTC dates · current bound slot relay observations. "
-                    "Includes direct local and gateway API use; not account-wide quota.",
-                    "最近 7 个 UTC 日期 · 当前绑定槽位的中继观测，包含本地直连与网关 API 用量，"
-                    "并非账号全局额度。", inline=True)
+    if private_ledger:
+        source += label(
+            "Last 7 UTC dates · private Mac usage ledger. Includes completed responses and "
+            "recorded tokens; failed requests are not tracked here.",
+            "最近 7 个 UTC 日期 · 私有 Mac 用量账本，统计已完成响应与已记录 Token；"
+            "不统计失败请求。",
+            inline=True,
+        )
+    else:
+        source += label("Last 7 UTC dates · current bound slot relay observations. "
+                        "Includes direct local and gateway API use; not account-wide quota.",
+                        "最近 7 个 UTC 日期 · 当前绑定槽位的中继观测，包含本地直连与网关 API 用量，"
+                        "并非账号全局额度。", inline=True)
     if fleet:
         source += ' ' + label("Across bound slots; these are not DMIT-only API totals.",
                               "汇总当前绑定槽位，不是仅经 DMIT 的 API 总量。", inline=True)
         source += ' ' + label("Reporting slots: ", "报告槽位：", inline=True)
         source += _number(reporting) + ' / ' + _number(eligible)
     source += '</p>'
-    if (reading.get("state") != "ready" or reading.get("window_days") != 7
-            or not all(network.counter(reading.get(key)) for key in
-                       ("requests", "success", "errors"))
-            or reading["success"] + reading["errors"] != reading["requests"]):
+    if private_ledger:
+        ready = (reading.get("state") == "ready" and reading.get("window_days") == 7
+                 and network.counter(reading.get("success")))
+    else:
+        ready = (reading.get("state") == "ready" and reading.get("window_days") == 7
+                 and all(network.counter(reading.get(key)) for key in
+                         ("requests", "success", "errors"))
+                 and reading["success"] + reading["errors"] == reading["requests"])
+    if not ready:
         return source + '<p class="traffic-status">' + label(
             "No fresh API observation. Current usage is unknown.",
             "暂无新鲜 API 观测，当前用量未知。", inline=True) + '</p></section>'
-    source += '<dl class="traffic-grid">' + ''.join(
-        _metric(en, zh, _number(reading.get(key))) for key, en, zh in (
-            ("requests", "Requests", "请求"), ("success", "Completed", "已完成"),
-            ("errors", "Other outcomes", "其他结果"))) + '</dl>'
     tokens = reading.get("tokens")
     tokens = tokens if isinstance(tokens, Mapping) else {}
+    if private_ledger:
+        source += '<dl class="traffic-grid">' + ''.join((
+            _metric("Completed", "已完成", _number(reading.get("success"))),
+            _metric("Total tokens", "总 Token", _number(tokens.get("total_tokens"))),
+            _metric("Other outcomes", "其他结果", label("Not tracked", "未统计", inline=True)),
+        )) + '</dl>'
+    else:
+        source += '<dl class="traffic-grid">' + ''.join(
+            _metric(en, zh, _number(reading.get(key))) for key, en, zh in (
+                ("requests", "Requests", "请求"), ("success", "Completed", "已完成"),
+                ("errors", "Other outcomes", "其他结果"))) + '</dl>'
     source += '<dl class="traffic-grid">' + ''.join(
         _metric(en, zh, _number(tokens.get(key))) for key, en, zh in (
             ("input_tokens", "Input tokens", "输入 Token"),
@@ -172,7 +205,8 @@ def slot_panel(summary, *, slot_id=None):
             + network_panel(summary.get("network"),
             title=label("Slot machine network", "槽位机器网络", inline=True),
             attribution=summary.get("network_attribution"))
-            + api_panel(summary.get("api")) + '</div>')
+            + api_panel(summary.get("api"), scope=summary.get("api_scope") or "bound_slot_relay")
+            + '</div>')
 
 
 def controller_panel(summary, slot_readings=()):

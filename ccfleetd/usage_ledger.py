@@ -564,6 +564,35 @@ class UsageLedgerStoreMixin:
                 rows.append(saved)
         return {"sources": rows}
 
+    def slot_private_usage_ledger(
+        self, slot_id: str, node_id: str, account_id: str, now: float
+    ) -> dict:
+        """Read 7-UTC-day private usage ledger days for one specific private-owner slot."""
+        if not _instant(now):
+            raise ValueError("invalid usage ledger clock")
+        first, today = int(now // DAY) - WINDOW + 1, int(now // DAY)
+        with self._lock:
+            sources = self._conn.execute(
+                "SELECT * FROM usage_ledger_sources "
+                "WHERE slot_id=? AND node_id=? AND account_id=? AND private=1",
+                (slot_id, node_id, account_id),
+            ).fetchall()
+            days = []
+            latest_observed = 0.0
+            for source in sources:
+                latest_observed = max(latest_observed, float(source["last_observed_at"] or 0.0))
+                for row in self._conn.execute(
+                    "SELECT day,snapshot_json FROM usage_ledger_days WHERE source_key=? "
+                    "AND day>=? AND day<=? ORDER BY day",
+                    (source["source_key"], first, today),
+                ):
+                    try:
+                        snapshot = _read_day(row["snapshot_json"], row["day"], now)
+                        days.append({"day": row["day"], **snapshot})
+                    except (ValueError, TypeError, KeyError, OverflowError):
+                        continue
+        return {"days": days, "last_observed_at": latest_observed or None}
+
     def prune_usage_ledger(self, now: float) -> int:
         if not _instant(now):
             raise ValueError("invalid usage ledger clock")
