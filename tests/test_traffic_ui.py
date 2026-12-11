@@ -223,3 +223,83 @@ def test_only_primary_starts_cached_sampler_and_shutdown_joins_it(monkeypatch, b
         assert exited.is_set() is not broker
     finally:
         store.close()
+
+
+@pytest.mark.parametrize("language", ["en", "zh"])
+def test_private_owner_mac_slot_shows_ledger_api_usage_and_macos_network_note(language):
+    import json
+
+    from ccfleetd import slots as slotstates
+
+    now = 1796980200.0
+    today = int(now // 86400)
+    store = Store(":memory:")
+    try:
+        admin = store.add_account(
+            "acct-admin", "g-admin", "admin@example.test", role="admin", now=now - 1000
+        )
+        other = store.add_account("acct-other", "g-other", "other@example.test", now=now - 1000)
+        store.register_private_owner_node(
+            "mac-admin", admin["id"], "nativeuser", monthly_cost_usd_cents=10000, now=now - 1000
+        )
+        slot = store.get_slot("mac-admin")
+        assert slot is not None and slot["kind"] == slotstates.OWNER_SLOT
+        store.insert_heartbeat("mac-admin", now - 20, {
+            "node_id": "mac-admin", "mode": "private_owner", "slots": []
+        })
+        snap = json.dumps({
+            "success": 120,
+            "token_usage": {
+                "eligible": 118, "samples": 115,
+                "cache_read_samples": 115, "cache_creation_samples": 115,
+                "input_tokens": 5000, "output_tokens": 12000,
+                "cache_read_input_tokens": 900000, "cache_creation_input_tokens": 30000,
+            },
+        })
+        with store._write_txn() as conn:
+            conn.execute(
+                "INSERT INTO usage_ledger_sources "
+                "(source_key, node_id, slot_id, account_id, claimed_at, account_switched_at, "
+                "bound_fp, private, last_observed_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                ("src-mac-1", "mac-admin", "mac-admin", admin["id"], now - 1000, 0.0,
+                 "a" * 16, 1, now - 10),
+            )
+            conn.execute(
+                "INSERT INTO usage_ledger_days (source_key, day, observed_at, snapshot_json) "
+                "VALUES (?,?,?,?)",
+                ("src-mac-1", today, now - 10, snap),
+            )
+        summary = traffic.slot_summary(store, Config(), slot, now)
+        assert summary["network"]["state"] == "unavailable"
+        assert summary["network_attribution"] == "private_owner"
+        assert summary["api_scope"] == "private_owner_ledger"
+        assert summary["api"]["state"] == "ready"
+        assert summary["api"]["success"] == 120
+        assert summary["api"]["requests"] is None and summary["api"]["errors"] is None
+        assert summary["api"]["tokens"]["total_tokens"] == 947000
+        assert summary["api"]["token_state"] == "partial"
+
+        # Another account must never read this private owner ledger.
+        other_slot = {**slot, "held_by": other["id"]}
+        other_summary = traffic.slot_summary(store, Config(), other_slot, now)
+        assert other_summary["api"]["state"] == "unavailable"
+
+        rendered = bilingual.project_html(
+            traffic_ui.slot_panel(summary, slot_id="mac-admin"), language, "/admin"
+        )
+        text = Document(rendered).text
+        assert "120" in text and "947,000" in text and "900,000" in text
+        if language == "en":
+            assert "Not collected on private Mac nodes" in text
+            assert "private Mac usage ledger" in text
+            assert "Not tracked" in text
+            assert "Network measurement unavailable" not in text
+            assert "No fresh API observation" not in text
+        else:
+            assert "私有 Mac 节点未采集网卡流量" in text
+            assert "私有 Mac 用量账本" in text
+            assert "未统计" in text
+            assert "暂无网络观测" not in text
+            assert "暂无新鲜 API 观测" not in text
+    finally:
+        store.close()

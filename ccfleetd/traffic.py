@@ -58,6 +58,66 @@ def _api(report):
     return result
 
 
+def _private_owner_api(store, slot: Mapping[str, Any], now: float):
+    reader = getattr(store, "slot_private_usage_ledger", None)
+    held_by = slot.get("held_by")
+    if not callable(reader) or not isinstance(held_by, str) or not held_by:
+        return None
+    ledger = reader(slot["id"], slot["node_id"], held_by, now)
+    days = ledger.get("days") if isinstance(ledger, Mapping) else None
+    if not days:
+        return None
+    success = 0
+    eligible = samples = cache_read_samples = cache_creation_samples = 0
+    tokens = dict.fromkeys(TOKEN_FIELDS, 0)
+    for entry in days:
+        day_success = entry.get("success")
+        if not network.counter(day_success):
+            return None
+        success += day_success
+        usage = entry.get("token_usage")
+        if isinstance(usage, Mapping):
+            eligible += usage.get("eligible") or 0
+            samples += usage.get("samples") or 0
+            cache_read_samples += usage.get("cache_read_samples") or 0
+            cache_creation_samples += usage.get("cache_creation_samples") or 0
+            for field in TOKEN_FIELDS:
+                tokens[field] += usage.get(field) or 0
+    if not all(network.counter(v) for v in (
+        success, eligible, samples, cache_read_samples, cache_creation_samples, *tokens.values()
+    )):
+        return None
+    result = {**_api_empty(), "state": "ready", "success": success,
+              "usage_eligible_messages": eligible, "usage_samples": samples,
+              "cache_read_samples": cache_read_samples,
+              "cache_creation_samples": cache_creation_samples}
+    if samples:
+        tok = {field: tokens[field] for field in TOKEN_FIELDS}
+        tok["cache_read_input_tokens"] = (tokens["cache_read_input_tokens"]
+                                          if cache_read_samples else None)
+        tok["cache_creation_input_tokens"] = (tokens["cache_creation_input_tokens"]
+                                              if cache_creation_samples else None)
+        tok["total_tokens"] = sum(tokens[field] for field in TOKEN_FIELDS)
+        result["tokens"] = tok
+        result["token_state"] = (
+            "complete"
+            if samples == eligible == cache_read_samples == cache_creation_samples
+            else "partial"
+        )
+    return result
+
+
+def _is_private_owner(store, node_id: str, latest: Mapping[str, Any]) -> bool:
+    getter = getattr(store, "get_node", None)
+    if callable(getter):
+        node = getter(node_id)
+        if isinstance(node, Mapping) and node.get("private_owner") is not None:
+            return True
+    hb = latest.get(node_id) if isinstance(latest, Mapping) else None
+    payload = hb.get("payload") if isinstance(hb, Mapping) else None
+    return isinstance(payload, Mapping) and payload.get("mode") == "private_owner"
+
+
 def slot_summary(store, cfg, slot: Mapping[str, Any], now: float, *,
                  include_unheld: bool = False) -> dict[str, Any]:
     """A retained measured window begins after this assignment; no prior holder bytes."""
@@ -90,11 +150,22 @@ def slot_summary(store, cfg, slot: Mapping[str, Any], now: float, *,
                 observations.append(None)
         result["network"] = network.summarize(observations, now,
             max_gap_s=cfg.heartbeat_max_age_s, since=claimed)
+        latest = store.latest_heartbeats()
+        private_owner = _is_private_owner(store, node_id, latest)
+        if (private_owner and result["network"]["state"] == "unavailable"
+                and result["network"]["observed_at"] is None):
+            result["network_attribution"] = "private_owner"
         if slot.get("state") in (slots.CLAIMED, slots.ACTIVE):
             # Arrival order is canonical even if the server wall clock moved backwards.
-            report = performance._current_report(slot, store.latest_heartbeats().get(node_id),
+            report = performance._current_report(slot, latest.get(node_id),
                                                   node_id, now, cfg.heartbeat_max_age_s)
-            result["api"] = _api(report)
+            if report is not None:
+                result["api"] = _api(report)
+            elif private_owner:
+                ledger_api = _private_owner_api(store, slot, now)
+                if ledger_api is not None:
+                    result["api"] = ledger_api
+                    result["api_scope"] = "private_owner_ledger"
     except Exception:  # telemetry failure must never break a customer's page
         pass
     return result
