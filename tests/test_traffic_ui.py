@@ -284,6 +284,13 @@ def test_private_owner_mac_slot_shows_ledger_api_usage_and_macos_network_note(la
         other_summary = traffic.slot_summary(store, Config(), other_slot, now)
         assert other_summary["api"]["state"] == "unavailable"
 
+        ctrl = bilingual.project_html(
+            traffic_ui.controller_panel({}, [("mac-admin", "mac-admin", summary)]),
+            language, "/admin",
+        )
+        assert 'class="traffic-slot-chips"' in ctrl
+        assert 'class="traffic-footnote"' in ctrl
+        assert "947K" in ctrl
         rendered = bilingual.project_html(
             traffic_ui.slot_panel(summary, slot_id="mac-admin"), language, "/admin"
         )
