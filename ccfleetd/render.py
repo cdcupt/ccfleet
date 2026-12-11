@@ -403,11 +403,13 @@ scroll-margin-top:112px;font-weight:500}
 .admin-section-intro{font-size:14px;color:var(--muted);margin:0 0 14px;line-height:1.55}
 .admin-mast-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:10px}
 .admin-mast-meta .sub{margin:0}
-.admin-refresh-btn{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;
-font-weight:600;padding:5px 12px;border-radius:999px;border:1px solid var(--rule);
-background:var(--panel);color:var(--ink);text-decoration:none;white-space:nowrap;
+.admin-refresh-btn,.admin-mast-meta a[data-fleet-status="admin"]{display:inline-flex;
+align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:5px 12px;
+border-radius:999px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);
+text-decoration:none;white-space:nowrap;
 transition:border-color .16s var(--ease),background-color .16s var(--ease),color .16s var(--ease)}
-.admin-refresh-btn:hover{border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
+.admin-refresh-btn:hover,.admin-mast-meta a[data-fleet-status="admin"]:hover{
+border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
 .admin-tasks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 28px}
 .admin-tasks>a{display:flex;align-items:center;gap:14px;padding:16px 18px;min-width:0;
 text-decoration:none;color:var(--ink);border:1px solid var(--rule);border-radius:14px;
@@ -2303,7 +2305,7 @@ def render_dashboard(rows: list[Mapping[str, Any]], alerts: list[Mapping[str, An
         f'<h1>{admin_label(heading)}</h1><p class="sub">{admin_label(introduction)}</p>'
         '<div class="admin-mast-meta">'
         f'<p class="sub small">{admin_label(cadence.capitalize())}{whoami}</p>'
-        '<a class="admin-refresh-btn" href="/admin" data-fleet-status="admin" '
+        '<a href="/admin" data-fleet-status="admin" '
         'data-copy-zh="刷新状态">Refresh status</a></div></div>'
         + '<div id="admin-health-counts" data-fleet-readonly>' + _strip_html(counts) + '</div>' +
         "</header>" + '<section class="quota-entry"><div><h2>'
