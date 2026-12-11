@@ -373,9 +373,9 @@ def test_compact_machine_sheet_is_immediately_above_reading_help_near_page_botto
     history_at = raw.index('class="card st-list"')
     sheet_at = raw.index('id="slot-machines"')
     help_at = raw.index('class="card st-key"')
-    assert performance_at < history_at < sheet_at < help_at
+    assert history_at < performance_at < sheet_at < help_at
     if resources is not None:
-        assert performance_at < raw.index('id="gateway-machine"') < history_at
+        assert performance_at < raw.index('id="gateway-machine"') < sheet_at
     sheet_end = raw.index('</section>', sheet_at) + len('</section>')
     assert raw[sheet_end:].startswith('<div class="card st-key">')
     assert reading in shown(raw[help_at:])

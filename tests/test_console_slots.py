@@ -946,7 +946,8 @@ def test_capacity_and_declaring_only_where_they_can_do_anything(console):
     assert "/capacity" not in one and "/slot-add" not in one and "Advanced" not in one
     assert '<details class="manage" open>' not in one
     none = row_of(card, "m2")
-    assert '<details class="manage" open>' in none and "No slot declared yet" in none
+    assert '<details class="manage">' in none and "No slot declared yet" in none
+    assert "No slot declared" in none and "/slot-add" in none and "/capacity" in none
     declare = under_manage(none)
     for field in ('action="/actions/machine/m2/slot-add"', 'name="slot_id"',
                   'name="unix_user"', 'action="/actions/machine/m2/capacity"'):

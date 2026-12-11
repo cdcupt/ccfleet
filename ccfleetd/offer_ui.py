@@ -79,8 +79,12 @@ margin:10px 0 4px;min-width:210px;max-width:360px;line-height:1.5;font-variant-n
 .offer-breakdown .offer-total{border-top:1px solid var(--rule-soft);padding-top:8px;
 margin-top:2px;font-weight:680}
 .offer-choice .offer-breakdown{margin-top:8px}
-.offer-compact{display:block;font-size:12px;font-weight:450;color:var(--muted);margin-top:5px;
-line-height:1.6;overflow-wrap:anywhere}.offer-choices{margin:14px 0;display:grid;gap:10px}
+.offer-compact{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;
+font-size:12px;font-weight:450;color:var(--muted);margin-top:6px;
+line-height:1.5;overflow-wrap:anywhere}
+.offer-compact-quote{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ink);
+font-weight:550}
+.offer-choices{margin:14px 0;display:grid;gap:10px}
 .offer-choice{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;
 justify-content:space-between;
 padding:14px 16px;background:var(--surface-subtle);border:1px solid var(--rule-soft);
@@ -242,10 +246,11 @@ def compact(node: Mapping[str, Any]) -> str:
     if node.get("offer") is None:
         return ""
     offer = offers.public(node.get("offer"))
-    return ('<small class="offer-compact">' + _brand(offer["host_brand"], "host") + ' / '
-            + _brand(offer["ip_brand"], "ip") + ' · ' + ip_label(offer["ip_type"]) + ' · '
+    return ('<small class="offer-compact"><span>' + _brand(offer["host_brand"], "host") + ' / '
+            + _brand(offer["ip_brand"], "ip") + '</span>'
+            + ip_label(offer["ip_type"]) + '<span class="offer-compact-quote">'
             + label('Current Alpha quote: ', '当前 Alpha 报价：', inline=True)
-            + rate(node) + '</small>')
+            + rate(node) + '</span></small>')
 
 
 def available(store: Any, account: Mapping[str, Any], now: float,

@@ -177,8 +177,17 @@ def slot_panel(summary, *, slot_id=None):
 
 def controller_panel(summary, slot_readings=()):
     summary = summary if isinstance(summary, Mapping) else {}
-    source = '<section id="private-traffic"><h2>' + label(
-        "Network & API traffic", "网络与 API 流量", inline=True) + '</h2><div class="traffic-grid">'
+    source = (
+        '<section class="admin-block" id="private-traffic"><h2>'
+        + label("Network & API traffic", "网络与 API 流量", inline=True)
+        + '</h2><p class="admin-section-intro">'
+        + label(
+            "Measured controller network counters and seven-day bound slot relay API volume.",
+            "控制器网络流量实测值与近 7 天绑定槽位中继 API 用量。",
+            inline=True,
+        )
+        + '</p><div class="traffic-grid">'
+    )
     source += network_panel(summary.get("host"), title=label(
         "Controller host (DMIT)", "控制器宿主机（DMIT）", inline=True),
         region_id="traffic-controller-host")

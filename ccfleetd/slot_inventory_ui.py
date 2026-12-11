@@ -14,16 +14,19 @@ border-bottom:1px solid var(--rule-soft);background:var(--surface-subtle)}
 .si-title{margin:0;font-size:13.5px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
 .si-sub{margin:0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .si-rows{display:contents}
-.si-meta{grid-column:1/-1;min-width:0;margin:6px 0 2px;padding:8px 0 2px;
-border-top:1px solid var(--rule-soft);font-size:13px;color:var(--ink)}
-.si-ids{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 6px;font-size:12px;color:var(--muted)}
+.si-meta{grid-column:1/-1;min-width:0;margin:10px 0 2px;padding:11px 14px;
+border:1px solid var(--rule-soft);border-radius:10px;background:var(--surface-subtle);
+font-size:13px;color:var(--ink)}
+.si-ids{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 8px;padding-bottom:6px;
+border-bottom:1px solid var(--rule-soft);font-size:12px;color:var(--muted)}
 .si-id-lbl{font-weight:500;color:var(--muted);margin-right:4px}
-.si-dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 14px;
+.si-dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 16px;
 margin:0;min-width:0}
 .si-item{min-width:0}
 .si-wide{grid-column:span 2}
-.si-dt{font-size:12px;font-weight:500;line-height:1.3;color:var(--muted);overflow-wrap:anywhere}
-.si-dd{margin:2px 0 0;font-size:13px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}
+.si-dt{font-size:11.5px;font-weight:550;line-height:1.3;color:var(--muted);overflow-wrap:anywhere}
+.si-dd{margin:2px 0 0;font-size:13px;font-weight:520;line-height:1.35;color:var(--ink);
+overflow-wrap:anywhere}
 .si-report{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
 .si-mono{font-family:var(--mono);font-size:12.5px}
 .si-muted{color:var(--muted)}
@@ -59,15 +62,18 @@ _IP_TYPE = {
 
 def _text(value: str) -> str:
     cleaned = value.strip()
-    return escape(cleaned) if cleaned else _EM_DASH
+    return escape(cleaned) if cleaned else f'<span class="si-muted">{_EM_DASH}</span>'
 
 
 def _ip_type_html(raw: str) -> str:
     key = raw.strip().lower()
     if not key:
-        return _EM_DASH
+        return f'<span class="si-muted">{_EM_DASH}</span>'
     pair = _IP_TYPE.get(key)
-    return label(pair[0], pair[1], inline=True) if pair else escape(raw.strip())
+    if not pair:
+        return escape(raw.strip())
+    body = label(pair[0], pair[1], inline=True)
+    return f'<span class="si-muted">{body}</span>' if key == "unknown" else body
 
 
 def _freshness_html(raw: str) -> str:

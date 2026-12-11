@@ -312,6 +312,20 @@ padding:3px 10px}
 gap:10px 20px;flex-wrap:wrap}
 .console .topbar-in{max-width:1240px;gap:10px 16px}
 .topbar .brand{font-size:18px}
+.console-nav{display:flex;align-items:center;gap:4px;font-size:14px;min-width:0;
+overflow-x:auto;scrollbar-width:none}
+.console-nav::-webkit-scrollbar{display:none}
+.console-nav a{position:relative;color:var(--muted);text-decoration:none;padding:8px 10px;
+white-space:nowrap;font-weight:500;transition:color .18s var(--ease)}
+.console-nav a::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:2px;
+background:var(--ink);transform:scaleX(0);transform-origin:left center;
+transition:transform .24s var(--ease)}
+.console-nav a:hover{color:var(--ink)}
+.console-nav a:hover::after{transform:scaleX(1);opacity:.35}
+.console-nav a.here{color:var(--ink);font-weight:640}
+.console-nav a.here::after{transform:scaleX(1);opacity:1}
+@media (max-width:760px){.console-nav{order:3;flex:1 1 100%;max-width:100%;
+margin:2px 0 -4px;border-top:1px solid var(--rule-soft)}}
 .topbar-end{margin-left:auto;display:flex;align-items:center;gap:10px}
 .topbar-end .btn,.topbar-end button{padding:7px 14px}
 
@@ -378,35 +392,60 @@ font-weight:600}
 .tile.critical b{color:var(--bad)}
 .tile.zero b{color:var(--muted);font-weight:400}
 
-/* Operational sections retain a clear hierarchy above their dense data. */
-.console h2{font-size:16px;line-height:1.4;letter-spacing:-.01em;
-color:var(--ink);margin:30px 0 12px;font-weight:680}
-.console .card h2{margin:16px 0 10px}
-.console .admin-block>h2{font-size:25px;line-height:1.3;letter-spacing:-.025em;
-text-transform:none;color:var(--ink);margin:38px 0 8px;scroll-margin-top:112px}
-.admin-section-intro{font-size:14px;color:var(--muted);margin:0 0 14px}
-.admin-tasks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:24px 0}
-.admin-tasks>a{display:flex;align-items:center;gap:16px;padding:22px;min-width:0;
-text-decoration:none;color:var(--ink);border:1px solid var(--rule);border-radius:16px;
-background:var(--panel);box-shadow:var(--shadow)}
-.admin-tasks>a:hover{border-color:var(--acc-line);background:var(--acc-soft)}
+/* Operational sections retain a clear editorial hierarchy above dense data. */
+.console .admin-block{min-width:0;max-width:100%}
+.console h2{font-family:var(--serif);font-size:22px;line-height:1.25;letter-spacing:-.018em;
+color:var(--ink);margin:32px 0 12px;font-weight:500}
+.console .card h2{margin:14px 0 10px}
+.console .admin-block>h2{font-family:var(--serif);font-size:26px;line-height:1.22;
+letter-spacing:-.02em;text-transform:none;color:var(--ink);margin:36px 0 6px;
+scroll-margin-top:112px;font-weight:500}
+.admin-section-intro{font-size:14px;color:var(--muted);margin:0 0 14px;line-height:1.55}
+.admin-mast-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:10px}
+.admin-mast-meta .sub{margin:0}
+.admin-refresh-btn,.admin-mast-meta a[data-fleet-status="admin"]{display:inline-flex;
+align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:5px 12px;
+border-radius:999px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);
+text-decoration:none;white-space:nowrap;
+transition:border-color .16s var(--ease),background-color .16s var(--ease),color .16s var(--ease)}
+.admin-refresh-btn:hover,.admin-mast-meta a[data-fleet-status="admin"]:hover{
+border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
+.admin-tasks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 28px}
+.admin-tasks>a{display:flex;align-items:center;gap:14px;padding:16px 18px;min-width:0;
+text-decoration:none;color:var(--ink);border:1px solid var(--rule);border-radius:14px;
+background:var(--panel);box-shadow:var(--shadow-sm);
+transition:transform .2s var(--ease),border-color .18s var(--ease),
+background-color .18s var(--ease),box-shadow .2s var(--ease)}
+.admin-tasks>a:hover{border-color:var(--acc-line);background:var(--surface-subtle);
+transform:translateY(-1px);box-shadow:var(--shadow)}
 .admin-tasks strong,.admin-tasks small{display:block}
-.admin-tasks strong{font-size:15px}
-.admin-tasks small{color:var(--muted);font-size:12px;margin-top:3px}
-.admin-task-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;
-background:var(--acc-soft);color:var(--acc);font-size:24px;font-weight:650;flex-shrink:0}
-.admin-accounts .card{padding:4px 20px 16px}
+.admin-tasks strong{font-size:14.5px;font-weight:650;letter-spacing:-.01em}
+.admin-tasks small{color:var(--muted);font-size:12px;margin-top:2px;line-height:1.4}
+.admin-task-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;
+background:var(--acc-soft);color:var(--acc);border:1px solid var(--acc-line);flex-shrink:0}
+.admin-task-icon svg{width:18px;height:18px;display:block;fill:none;stroke:currentColor;
+stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.admin-alerts-live{border-color:var(--bad-line);background:var(--panel);
+border-left:3px solid var(--bad)}
+.admin-alerts-section{margin:0 0 26px}
+.admin-alerts-section>h2{margin-top:0}
+.admin-accounts .card{padding:4px 22px 16px}
 .admin-accounts .admin-account{display:grid;grid-template-columns:minmax(0,1fr) auto auto;
-align-items:center;gap:12px 24px;padding:22px 0}
-.console .admin-account .row-name{font-family:var(--sans);font-size:15px;overflow-wrap:anywhere}
-.admin-account .row-name>.muted{display:block;font-size:12px;font-weight:400;margin-top:5px}
-.admin-role{font-size:10px;font-weight:650;border-radius:5px;padding:3px 6px;
-margin-left:8px;color:var(--acc);background:var(--acc-soft)}
+align-items:center;gap:10px 20px;padding:16px 0}
+.console .admin-account .row-name{font-family:var(--sans);font-size:15px;font-weight:640;
+overflow-wrap:anywhere}
+.admin-account .row-name>.muted{display:block;font-size:12.5px;font-weight:450;margin-top:3px}
+.admin-role{font-size:10.5px;font-weight:680;border-radius:999px;padding:2px 8px;
+margin-left:8px;color:var(--acc);background:var(--acc-soft);border:1px solid var(--acc-line);
+vertical-align:middle}
 .admin-credit-balance{text-align:right;min-width:0;max-width:100%;overflow-wrap:anywhere}
-.admin-credit-balance>span{display:block;font-size:11px;color:var(--muted)}
-.admin-credit-balance>strong{font-size:24px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.admin-credit-action>summary{list-style:none;padding:9px 16px;cursor:pointer;font-size:13px;
-font-weight:650;color:var(--on-acc);background:var(--acc);border-radius:10px;text-align:center}
+.admin-credit-balance>span{display:block;font-size:11px;font-weight:550;color:var(--muted)}
+.admin-credit-balance>strong{font-family:var(--serif);font-size:24px;font-weight:500;
+letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.admin-credit-action>summary{list-style:none;padding:8px 15px;cursor:pointer;font-size:13px;
+font-weight:620;color:var(--on-acc);background:var(--acc);border-radius:9px;text-align:center;
+transition:background-color .16s var(--ease)}
+.admin-credit-action>summary:hover{background:var(--acc-strong)}
 .admin-credit-action>summary::-webkit-details-marker{display:none}
 .admin-credit-action[open]{grid-column:1/-1}
 .admin-credit-action[open]>summary{display:inline-block}
@@ -417,21 +456,26 @@ font-weight:650;color:var(--on-acc);background:var(--acc);border-radius:10px;tex
 .admin-monthly-history>summary{cursor:pointer;font-weight:600;color:var(--acc)}
 .admin-monthly-table{overflow-x:auto;max-width:100%;margin-top:12px;border:1px solid var(--rule);
 border-radius:10px}.admin-monthly-table table{min-width:520px;font-size:12px}
-.admin-help{margin-top:16px;font-size:13px;color:var(--muted)}
-.admin-help>summary,.admin-price-details>summary{cursor:pointer;font-weight:600;padding:12px 0}
+.admin-help{margin-top:14px;font-size:13px;color:var(--muted)}
+.admin-help>summary,.admin-price-details>summary{cursor:pointer;font-weight:620;padding:10px 0}
 .admin-price-details>summary{font-size:14px;color:var(--acc)}
-.admin-provider{display:block;width:fit-content;margin:3px 0;padding:3px 7px;border-radius:6px;
-font-size:11px;line-height:1.5;font-weight:600;white-space:normal}
-.admin-provider.host-provider{color:var(--acc);background:var(--acc-soft)}
-.admin-provider.ip-provider{color:var(--ok);background:var(--ok-bg)}
-.admin-advanced{margin-top:24px;border:1px solid var(--rule);border-radius:14px;
-background:var(--panel);padding:4px 18px 16px;min-width:0;max-width:100%}
-.admin-advanced>summary{padding:17px 0;font-size:15px;font-weight:650;cursor:pointer}
+.admin-provider{display:inline-block;width:fit-content;margin:3px 4px 3px 0;padding:3px 8px;
+border-radius:999px;font-size:11.5px;line-height:1.4;font-weight:620;white-space:normal}
+.admin-provider.host-provider{color:var(--acc);background:var(--acc-soft);
+border:1px solid var(--acc-line)}
+.admin-provider.ip-provider{color:var(--ok);background:var(--ok-bg);
+border:1px solid var(--ok-line)}
+.admin-advanced{margin-top:18px;border:1px solid var(--rule);border-radius:14px;
+background:var(--panel);padding:4px 20px 16px;min-width:0;max-width:100%;
+box-shadow:var(--shadow-sm)}
+.admin-advanced>summary{padding:15px 0;font-size:15px;font-weight:650;cursor:pointer;
+color:var(--ink)}
 .admin-advanced:not([open]){padding-bottom:4px}
 .admin-advanced h2:first-of-type{margin-top:10px}
+@media(max-width:920px){.admin-tasks{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.admin-tasks{grid-template-columns:1fr;gap:8px}
-.admin-tasks>a{padding:14px 16px}.admin-task-icon{width:36px;height:36px;font-size:20px}
-.admin-accounts .admin-account{grid-template-columns:minmax(0,1fr) auto;gap:12px}
+.admin-tasks>a{padding:13px 15px}.admin-task-icon{width:34px;height:34px}
+.admin-accounts .admin-account{grid-template-columns:minmax(0,1fr) auto;gap:10px 12px}
 .admin-account-heading{grid-column:1/-1}.admin-credit-balance{text-align:left}
 .admin-credit-action{justify-self:end}.admin-credit-action[open]{justify-self:stretch}
 .admin-accounts .card{padding-left:16px;padding-right:16px}}
@@ -767,6 +811,7 @@ font-size:12.5px;line-height:1.6;color:var(--muted)}
 .quota-model-missing strong{color:var(--ink)}
 .quota-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;
 align-items:start;margin:20px 0}
+.quota-overview:has(> .quota-account-card:only-child){grid-template-columns:minmax(0,680px)}
 .quota-overview>.card.quota-account-card{margin:0;min-width:0;padding:24px}
 .quota-account-card>h2,.quota-account-card>h3{margin:0 0 6px;font-family:var(--sans);
 font-size:20px;letter-spacing:-.025em;overflow-wrap:anywhere}
@@ -776,9 +821,11 @@ overflow-wrap:anywhere}
 .site p.quota-account-identity>.bi-inline>.copy-zh{display:inline}
 .quota-account-card .quota-heading{padding-top:16px;border-top:1px solid var(--rule-soft)}
 .quota-entry{display:flex;align-items:center;justify-content:space-between;gap:16px;
-flex-wrap:wrap;padding:18px 22px;margin:0 0 24px;border:1px solid var(--acc-line);
-border-radius:var(--radius-md);background:var(--acc-soft)}
-.quota-entry h2{margin:0 0 5px;font-size:18px}.quota-entry p{margin:0;font-size:13px}
+flex-wrap:wrap;padding:20px 24px;margin:0 0 22px;border:1px solid var(--acc-line);
+border-left:4px solid var(--acc);border-radius:var(--radius);background:var(--acc-soft);
+box-shadow:var(--shadow-sm)}
+.quota-entry h2{margin:0 0 4px;font-family:var(--serif);font-size:21px;font-weight:500}
+.quota-entry p{margin:0;font-size:13.5px;color:var(--muted)}
 .quota-page-intro{max-width:70ch;color:var(--muted);font-size:15px;line-height:1.7;margin:8px 0 0}
 .quota-page-head{display:flex;align-items:flex-start;justify-content:space-between;
 gap:18px;flex-wrap:wrap;margin-bottom:20px}
@@ -819,6 +866,8 @@ border-color:var(--ok-line)}
 .strip{max-width:none}h1{font-size:28px}.page{padding:24px 16px 44px}
 .topbar-in{padding:10px 16px}.traffic-panel{padding:18px 16px}}
 @media (max-width:600px){dl.traffic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+div.traffic-grid{grid-template-columns:minmax(0,1fr)}
+.strip{grid-template-columns:repeat(2,minmax(0,1fr))}
 .traffic-metric{padding:12px}.traffic-metric dd{font-size:19px}
 .page :is(p,li) code:not(pre code,table code){white-space:normal;overflow-wrap:anywhere;
 max-width:100%}}
@@ -936,6 +985,7 @@ def build_rows(nodes: list[Mapping[str, Any]], latest: Mapping[str, Mapping[str,
                        and now - min(max_age, 10 * 60) <= heard <= now + 60)
         rows.append({
             "id": node["id"], "name": shown, "machine": machine, "slot_count": len(mine),
+            "has_offer": node.get("offer") is not None,
             "private_owner": private,
             # Named while somebody holds it: from the claim until the wipe that
             # frees it (see _called).
@@ -1261,17 +1311,29 @@ def render_add_result(node_id: str, token: str, cfg: Config, owner: str = "",
         "</div></body></html>")
 
 
-def _console_bar(corner: str = "", home: str = "/") -> str:
-    """The console's bar: the mark, which side this is, and who is signed in.
+def _console_bar(corner: str = "", home: str = "/", *, here: str = CONSOLE_PATH,
+                 status_href: str = "/status") -> str:
+    """The console's bar: the mark, console nav tabs, and who is signed in.
 
     The mark goes home, to the product's front page, as it does on every other
     page; the console is one press away from there, in the avatar's menu.
     ``home`` is that page as a link from here (see product_href).
     """
+    nav_items = (
+        (CONSOLE_PATH, "Overview", "概览"),
+        (f"{CONSOLE_PATH}/usage", "Usage & curves", "用量与曲线"),
+        (status_href, "Status", "服务状态"),
+    )
+    here_attr = ' class="here"'
+    nav = '<nav class="console-nav" aria-label="Console pages">' + "".join(
+        f'<a href="{escape(href)}"{here_attr if href == here else ""}>'
+        + bi_label(en, zh, inline=True) + "</a>"
+        for href, en, zh in nav_items
+    ) + "</nav>"
     return ('<header class="topbar"><div class="topbar-in">'
             f'<a class="brand" href="{escape(home)}">{MARK}<span>ccfleet</span></a>'
             '<span class="tag" data-copy-zh=\"管理后台\">console</span>'
-            f'<div class="topbar-end">{bilingual.CONTROLS}{corner}</div></div></header>')
+            f'{nav}<div class="topbar-end">{bilingual.CONTROLS}{corner}</div></div></header>')
 
 
 def _console_open(title: str, corner: str = "", home: str = "/") -> str:
@@ -1465,7 +1527,7 @@ def _token_html(rows: list[Mapping[str, Any]], csrf: str,
     shared machine's slot gets its tokens on its holder's page.
     """
     shared = any(r.get("machine") for r in rows)
-    rows = [r for r in rows if not r.get("machine")]
+    rows = [r for r in rows if not r.get("machine") and not r.get("private_owner")]
     if not rows:
         return ""
     items = []
@@ -1540,7 +1602,7 @@ def _signin_html(rows: list[Mapping[str, Any]], csrf: str,
     its slot is signed in by whoever holds it, on their own page.
     """
     shared = any(r.get("machine") for r in rows)
-    rows = [r for r in rows if not r.get("machine")]
+    rows = [r for r in rows if not r.get("machine") and not r.get("private_owner")]
     if not rows:
         return ""
     # A sign-in in flight is the only row here anyone has to act on. Settled rows
@@ -2070,21 +2132,23 @@ def render_usage_dashboard(rows: list[Mapping[str, Any]], now: float, cfg: Confi
     content = ('<div class="quota-page-head"><div><h1>'
                + bi_label('Usage & limits', '用量与额度', inline=True) + '</h1>'
                + '<p class="quota-page-intro">' + bi_label(
-                   'The same account limits as Claude Code /usage. Check the overall '
-                   'allowance and each model separately, including Fable.',
-                   '查看与 Claude Code /usage 相同的账号额度，分别显示总额度与 Fable 等'
-                   '各模型的专属额度。', inline=True) + '</p></div>'
-               + '<a class="btn" href="/admin" data-copy-zh="返回管理页">Back to admin</a>'
-               + '</div><p><a href="/admin/usage" data-fleet-status="admin">'
+                   'Daily token and Opus 5.5 reference USD curves, plus the same account '
+                   'limits as Claude Code /usage (including Fable).',
+                   '查看每日 Token 与 Opus 5.5 折算美元曲线，以及与 Claude Code /usage '
+                   '相同的账号额度与 Fable 等各模型专属额度。', inline=True) + '</p></div>'
+               + '<div class="actions"><a class="admin-refresh-btn" href="/admin/usage" '
+               'data-fleet-status="admin">'
                + bi_label('Refresh page readings', '刷新页面读数', inline=True)
-               + '</a></p>' + measured
+               + '</a><a class="btn" href="/admin" data-copy-zh="返回管理页">Back to admin</a>'
+               + '</div></div>' + measured
                + '<div class="quota-overview">' + (''.join(cards) or empty) + '</div>')
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             '<title>CC Fleet · Usage &amp; limits</title>'
             f'<link rel="icon" href="{FAVICON}"><style>{CSS}{bilingual.CSS}{measured_css}</style>'
             '</head><body class="console">'
-            + _console_bar(corner, product_href(cfg, '/')) + '<main class="page">'
+            + _console_bar(corner, product_href(cfg, '/'), here=f"{CONSOLE_PATH}/usage",
+                           status_href=product_href(cfg, "/status")) + '<main class="page">'
             + content + '</main>' + LOCAL_TIMES_TAG + PANEL_ACTION_TAG
             + ADMIN_QUOTA_POLL_TAG + bilingual.SCRIPT_TAG + '</body></html>')
 
@@ -2138,10 +2202,14 @@ def render_dashboard(rows: list[Mapping[str, Any]], alerts: list[Mapping[str, An
     # who is None for callers that predate per-user accounts, which are all
     # operator-side, so the default is the full-privilege view.
     is_admin = who is None or getattr(who, "is_admin", True)
-    # Disabled, empty shared machines are retained operational records, not
-    # current inventory. Keep owned or unfinished slots visible for recovery.
+    # Disabled, empty shared machines (including unslotted offer candidates) are
+    # retained operational records, not current inventory. Keep owned or
+    # unfinished slots visible for recovery.
+    from . import status as _status
+
     retired = {row["id"] for row in rows
-               if row.get("machine") and row.get("enabled") is False
+               if (row.get("machine") or row.get("has_offer"))
+               and row.get("enabled") is False
                and (row.get("slot_count") == 0
                     or (row.get("slot_count") == 1
                         and row.get("slot_state") == slotstates.FREE))}
@@ -2216,31 +2284,42 @@ def render_dashboard(rows: list[Mapping[str, Any]], alerts: list[Mapping[str, An
             'Advanced machine controls</summary>'
                       + management + '</details>')
     heading = 'Fleet admin' if is_admin else 'Your machines'
-    introduction = ('Manage accounts, credit and slots.' if is_admin
+    introduction = ('Manage accounts, credit, slots and usage.' if is_admin
                     else 'Check your machines and sign-in status.')
+    alerts_cls = 'card admin-alerts-live' if alerts else 'card'
+    alerts_block = (
+        '<section id="alerts" class="admin-block admin-alerts-section">'
+        '<h2 data-copy-zh="当前告警">Open alerts</h2>'
+        f'<div class="{alerts_cls}" id="admin-alerts" data-fleet-readonly>'
+        + alert_items + '</div></section>'
+    )
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'{auto_refresh}<title>ccfleet console</title>'
         f'<link rel="icon" href="{FAVICON}">'
-        f"<style>{CSS}{bilingual.CSS}</style></head><body class=\"console\">"
-        + _console_bar(corner, product_href(cfg, "/")) + "<div class=\"page\">"
+        f"<style>{CSS}{_status.LINE_CSS}{bilingual.CSS}</style></head><body class=\"console\">"
+        + _console_bar(corner, product_href(cfg, "/"), here=CONSOLE_PATH,
+                       status_href=product_href(cfg, "/status")) + "<div class=\"page\">"
         '<header class="mast"><div>'
         f'<h1>{admin_label(heading)}</h1><p class="sub">{admin_label(introduction)}</p>'
-        f'<p class="sub small">{admin_label(cadence.capitalize())}{whoami}</p></div>'
+        '<div class="admin-mast-meta">'
+        f'<p class="sub small">{admin_label(cadence.capitalize())}{whoami}</p>'
+        '<a href="/admin" data-fleet-status="admin" '
+        'data-copy-zh="刷新状态">Refresh status</a></div></div>'
         + '<div id="admin-health-counts" data-fleet-readonly>' + _strip_html(counts) + '</div>' +
         "</header>" + '<section class="quota-entry"><div><h2>'
-        + bi_label('Claude account quotas', 'Claude 账号额度', inline=True)
-        + '</h2><p>' + bi_label('Overall and model limits, including Fable, in one place.',
-                               '在同一页面查看总额度与 Fable 等模型的专属额度。', inline=True)
+        + bi_label('Usage curves & account quotas', '用量曲线与账号额度', inline=True)
+        + '</h2><p>' + bi_label(
+            'Daily 7-day token/USD curves, model breakdowns, and overall/Fable limits '
+            'in one place.',
+            '在同一页面查看近 7 天 Token/美元用量曲线、模型明细以及总额度与 Fable 专属额度。',
+            inline=True)
         + '</p></div><a class="btn primary" href="/admin/usage">'
         + bi_label('Open Usage & limits', '查看用量与额度', inline=True) + '</a></section>'
+        + (alerts_block if alerts else "")
         + extra + (traffic_html if is_admin else "")
-        + '<p><a href="/admin" data-fleet-status="admin" data-copy-zh=\"刷新状态\">Refresh '
-            'status</a></p>'
-        + '<h2 data-copy-zh=\"当前告警\">Open alerts</h2><div class="card" '
-            'id="admin-alerts" data-fleet-readonly>'
-        + alert_items + '</div>'
+        + ("" if alerts else alerts_block)
         # Management is the operator's. An owner sees their nodes and nothing to
         # press, which is why they get no CSRF token either: there is no form.
         # The sign-in card belongs to whoever owns the node, admin or not: needing
