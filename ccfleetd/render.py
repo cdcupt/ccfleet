@@ -527,11 +527,31 @@ td.wrap{white-space:normal;min-width:130px}
 
 /* Supplier inputs are operator-only; the calculated customer price is the result. */
 .offer-pricing{padding-top:18px}
+.offer-tier-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));
+gap:12px;margin:0 0 14px}
+.offer-tier{padding:16px 18px;border:1px solid var(--rule);border-radius:12px;
+background:var(--surface-subtle);display:grid;gap:10px;align-content:start;min-width:0}
+.offer-tier-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.offer-tier-brands{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.offer-tier-brands .admin-provider{margin:0}
+.offer-tier-price{font-family:var(--serif);font-size:24px;line-height:1.15;font-weight:500;
+color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.offer-tier-price.muted{font-family:var(--sans);font-size:15px;font-weight:600;color:var(--muted)}
+.offer-tier-meta{margin:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.admin-ip-type{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;
+font-size:12px;font-weight:660;line-height:1.3;border:1px solid var(--rule);
+background:var(--inset);color:var(--ink);white-space:nowrap}
+.admin-ip-type::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.admin-ip-type.ip-residential{color:#6d45a6;background:#f5f0fb;border-color:#dfd1f4}
+.admin-ip-type.ip-isp{color:#1d5ea8;background:#edf4fc;border-color:#c6ddf5}
+.admin-ip-type.ip-datacenter{color:#52504b;background:#f3f1ec;border-color:#dcd7ce}
+.admin-ip-type.ip-unknown{color:var(--muted);background:var(--inset);border-color:var(--rule)}
 .offer-rule{margin:0 0 16px;padding:12px 14px;border:1px solid var(--acc-line);
 border-radius:10px;background:var(--acc-soft);font-size:14px}
 .offer-costs{overflow:auto;border:1px solid var(--rule-soft);border-radius:10px}
 .offer-costs table{min-width:760px;font-size:13px}
-.offer-costs th,.offer-costs td{padding:12px;white-space:normal;overflow-wrap:anywhere}
+.offer-costs th,.offer-costs td{padding:12px;white-space:normal;overflow-wrap:normal;
+word-break:normal}
 .offer-costs tbody th{text-transform:none;letter-spacing:normal;font-size:13px;
 color:var(--ink);background:var(--panel)}
 .offer-costs .sub{display:block;font-size:11px;line-height:1.5;margin-top:4px;color:var(--muted)}
