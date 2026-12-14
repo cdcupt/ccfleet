@@ -519,3 +519,39 @@ def test_download_installs_user_job_in_an_isolated_home(service, tmp_path, monke
     assert (module["runtime_dir"](home) / "mac_slot_entry.py").is_file()
     assert invocations[-1][1:3] == ["bootstrap", f"gui/{os.getuid()}"]
     assert not (home / ".ssh").exists()
+
+
+def test_new_connector_reports_the_signed_in_plan(service, tmp_path, monkeypatch):
+    """Check the files a new user downloads, including the shared plan parser."""
+    import runpy
+    import sys
+    from unittest.mock import patch
+
+    from ccfleetd.consoleslots import _plan_of
+    from ccfleetd.heartbeat import validate_heartbeat
+
+    _, _, request, _, _ = service
+    status, body, _ = request("/downloads/ccfleet-home-mac.command")
+    assert status == 200
+    program = tmp_path / "installer.command"
+    program.write_text(body)
+    installer = runpy.run_path(str(program))
+    installer["install_runtime"](tmp_path)
+    runtime = installer["runtime_dir"](tmp_path)
+    reporter = runpy.run_path(str(runtime / "mac_owner_agent.py"))
+    monkeypatch.setitem(reporter["native_status"].__globals__, "_native_path", str)
+    login = {"loggedIn": True, "subscriptionType": "max", "planTier": "max_20x"}
+
+    def output(argv, home, **kwargs):
+        return 0, b"2.1.346" if argv[1:] == ["--version"] else json.dumps(login).encode()
+
+    with patch.dict(sys.modules):
+        for name in ("agent", "mac_credentials"):
+            sys.modules.pop("ccfleet_private_owner_" + name, None)
+        adapter = reporter["sibling"]("mac_credentials")
+        monkeypatch.setattr(adapter, "bounded_output", output)
+        for tier, expected in (("max_20x", "Ultra"), ("max_5x", "Max")):
+            login["planTier"] = tier
+            facts, _ = reporter["native_status"]({"native_claude": "claude"}, tmp_path)
+            report = validate_heartbeat({"node_id": "mac", "credentials": facts}, "mac")
+            assert _plan_of(report) == expected
