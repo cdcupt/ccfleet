@@ -180,8 +180,8 @@ def _native_binary_stamp(path: Optional[str]) -> Optional[list[int]]:
 
 # `claude auth status` answers the one question the filesystem cannot: is this
 # login actually usable? It also returns the owner's email address, organisation
-# name and organisation id, none of which this agent will report. Only these four
-# keys are read; the rest are never copied out of the parsed object.
+# name and organisation id. Only the fields below and a validated plan tier
+# may leave the native status parser.
 AUTH_STATUS_FIELDS = (("loggedIn", "logged_in"), ("authMethod", "auth_method"),
                       ("apiProvider", "api_provider"), ("subscriptionType", "subscription_type"))
 
@@ -224,7 +224,32 @@ def auth_status(runner: Runner = subprocess.run, *,
             out[name] = value
         elif isinstance(value, str) and value:
             out[name] = value[:40]
+    out.update(login_plan(data, expected_config_dir or Path.home() / ".claude"))
     return out
+
+
+def login_plan(status: Mapping[str, Any], config_dir: Path) -> dict[str, Any]:
+    """Prefer the live login when Claude Code calls both Max and Ultra 'max'."""
+    if status.get("loggedIn") is not True or status.get("subscriptionType") != "max":
+        return {}
+    if "planTier" in status:
+        tier = status["planTier"]
+        # An unrecognized tier must not revive a previous account's cached Ultra plan.
+        return {"plan": tier if tier in ("max_5x", "max_20x") else None}
+
+    # Older CLIs only record the tier in the account profile. Match the
+    # organization locally before using it during an account transition.
+    org = status.get("orgId")
+    if not isinstance(org, str) or not org:
+        return {}
+    profile = oauth_account_facts(config_dir, global_config=_native_global_config(config_dir),
+                                  expected_org=org)
+    if "plan" not in profile:
+        return {}
+    tier = profile["plan"]
+    if tier in ("default_claude_max_5x", "default_claude_max_20x", "max_5x", "max_20x"):
+        return {"plan": tier}
+    return {"plan": None}
 
 
 def claude_info(runner: Runner = subprocess.run) -> dict[str, Any]:
@@ -236,7 +261,7 @@ def claude_info(runner: Runner = subprocess.run) -> dict[str, Any]:
     return {"version": match.group(0) if match else None, "path": path}
 
 
-def oauth_account_facts(config_dir: Path, *,
+def oauth_account_facts(config_dir: Path, *, expected_org: Optional[str] = None,
                         global_config: Optional[Path] = None) -> dict[str, Any]:
     """Non-secret facts from ~/.claude.json, which exists on every platform.
 
@@ -260,6 +285,8 @@ def oauth_account_facts(config_dir: Path, *,
     account = data.get("oauthAccount") if isinstance(data, dict) else None
     if not isinstance(account, dict):
         return facts
+    if expected_org is not None and account.get("organizationUuid") != expected_org:
+        return {"plan": None}
     facts["account"] = True
     fetched = account.get("profileFetchedAt")
     if isinstance(fetched, (int, float)) and not isinstance(fetched, bool):
