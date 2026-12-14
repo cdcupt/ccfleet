@@ -118,7 +118,7 @@ def native_status(cfg: dict, home: Path) -> tuple[dict[str, Any], Optional[str]]
     facts = {}
     allowed = {"authMethod": {"claude.ai", "api_key"},
                "apiProvider": {"firstParty", "bedrock", "vertex", "foundry"},
-               "subscriptionType": {"free", "pro", "max", "team", "enterprise"}}
+               "subscriptionType": {"free", "pro", "max", "ultra", "team", "enterprise"}}
     for source, target in (("loggedIn", "logged_in"), ("authMethod", "auth_method"),
                            ("apiProvider", "api_provider"),
                            ("subscriptionType", "subscription_type")):
@@ -126,6 +126,7 @@ def native_status(cfg: dict, home: Path) -> tuple[dict[str, Any], Optional[str]]
         if (source == "loggedIn" and isinstance(value, bool)
                 or isinstance(value, str) and value in allowed.get(source, set())):
             facts[target] = value
+    facts.update(sibling("agent").login_plan(status, home / ".claude"))
     return facts, version
 
 
