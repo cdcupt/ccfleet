@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import contextlib
 import difflib
+import fcntl
 import hashlib
 import json
 import os
 import queue
+import re
 import secrets
 import select
 import signal
@@ -18,11 +20,14 @@ import time
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-VERSION = "0.2.24"
+VERSION = "0.2.53"
 # ACP reserves -32000 for sessions which require authentication.
 AUTH_REQUIRED = -32000
 INTERNAL_ERROR = -32603
 MAX_RECORD = 4 * 1024 * 1024
+MAX_SESSIONS = 2
+MAX_SKILL_DIRS = 64
+SKILL_NAME = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 # T3 limits each received ACP text block to 65,536 UTF-16 code units.
 TEXT_CHUNK_CHARS = 8192
 SLOT_BUSY = "Another Gemini editor is using this slot. Close it and reconnect."
@@ -136,6 +141,20 @@ def invalid(message):
     return RpcError(-32602, message)
 
 
+def signal_transport(proc, sig):
+    """Signal only this session's transport group. An exiting Mac child can race killpg."""
+    try:
+        os.killpg(proc.pid, sig)
+    except ProcessLookupError:
+        return
+    except PermissionError:
+        # Only a confirmed exit is benign. Never retry against a different process.
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=0.1)
+            return
+        raise
+
+
 def prompt_text(blocks, limit, workspace):
     if not isinstance(blocks, list) or not blocks:
         raise invalid("Enter a text message.")
@@ -181,10 +200,31 @@ def edit_preview(path, before, after, visible):
     return "Proposed local change\n\n" + "\n".join("    " + visible(line) for line in diff) + "\n\n"
 
 
+def project_skills(workspace):
+    """List only visible project paths. Never scan personal profiles or load skill bodies."""
+    try:
+        if not workspace.private_folders.test_allowed(workspace.path):
+            return []
+        rows = workspace.call("list_project", {"path": "skills"})
+    except (OSError, ValueError):
+        return []
+    names = [row[:-1] for row in rows if row.endswith("/") and SKILL_NAME.fullmatch(row[:-1])]
+    available = []
+    for name in names[:MAX_SKILL_DIRS]:
+        try:
+            if "SKILL.md" in workspace.call("list_project", {"path": "skills/" + name}):
+                available.append(name)
+        except (OSError, ValueError):
+            continue
+    return available
+
+
 class Session:
     def __init__(self, host, params):
         self.host = host
         self.id = secrets.token_urlsafe(24)
+        self.active = None
+        self.worker = None
         raw = params.get("cwd")
         if not isinstance(raw, str) or not Path(raw).is_absolute():
             raise invalid("Choose an existing absolute local workspace folder.")
@@ -263,6 +303,7 @@ class Session:
                 raise invalid("Choose an ordinary local test subfolder.")
             self.workspace.test_relative = self.host.test_folder
         self.connect()
+        self.skills = project_skills(self.workspace)
         return {"sessionId": self.id, "configOptions": self.config(), "models": {
             "currentModelId": self.current, "availableModels": [
                 {"modelId": m, "name": m} for m in self.models
@@ -297,8 +338,8 @@ class Session:
             if deadline is None:
                 deadline = now + BUSY_RETRY_WINDOW
             if now + delay > deadline:
-                raise RpcError(INTERNAL_ERROR, "Another Gemini session is using your slot. "
-                               "Close it before retrying.")
+                raise RpcError(INTERNAL_ERROR, "Existing Gemini sessions are using your slot. "
+                               "Wait for capacity and retry. No prompt was sent.")
             if self.cancelled.wait(delay):
                 raise EOFError
             delay = min(1.5, delay * 2)
@@ -382,8 +423,7 @@ class Session:
                 finally:
                     self.send_lock.release()
             if proc.poll() is None:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(proc.pid, signal.SIGTERM)
+                signal_transport(proc, signal.SIGTERM)
 
     def cancel_turn(self):
         with self.lock:
@@ -394,8 +434,7 @@ class Session:
                 # No model prompt has been sent on this transport; the native slot can
                 # still resume the old conversation using the outstanding lease.
                 if self.process is not None and self.process.poll() is None:
-                    with contextlib.suppress(ProcessLookupError):
-                        os.killpg(self.process.pid, signal.SIGKILL)
+                    signal_transport(self.process, signal.SIGKILL)
                 return
             if self.can_cancel_turn:
                 self.cancel_timer = threading.Timer(CANCEL_GRACE, self._expire_cancel)
@@ -421,8 +460,7 @@ class Session:
                     with self.lock:
                         proc = self.process if self.channel is channel else None
                         if proc is not None and proc.poll() is None:
-                            with contextlib.suppress(ProcessLookupError):
-                                os.killpg(proc.pid, signal.SIGKILL)
+                            signal_transport(proc, signal.SIGKILL)
 
     def _expire_cancel(self):
         with self.lock:
@@ -433,8 +471,7 @@ class Session:
             if not self.resume_token:
                 self.cancelled.set()
             if self.process is not None and self.process.poll() is None:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(self.process.pid, signal.SIGKILL)
+                signal_transport(self.process, signal.SIGKILL)
 
     def finish_turn(self):
         # Called under the bridge lock before accepting another ACP request.
@@ -459,13 +496,11 @@ class Session:
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     proc.wait(timeout=1)
             if proc.poll() is None:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(proc.pid, signal.SIGTERM)
+                signal_transport(proc, signal.SIGTERM)
         try:
             proc.wait(timeout=2)
         except subprocess.TimeoutExpired:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(proc.pid, signal.SIGKILL)
+            signal_transport(proc, signal.SIGKILL)
             proc.wait()
         with contextlib.suppress(OSError):
             proc.stdin.close()
@@ -664,9 +699,16 @@ class Session:
             self.writing = (path, grant[3])
             success = False
             try:
-                saved = self.workspace.call("save_project", {
-                    "path": path, "text": msg["content"], "expected": grant[1],
-                })
+                # Serialize the final hash check and replace across ACP processes
+                # on the same checkout. Never hold this lock during human review.
+                fd = self.workspace.root_fd
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try:
+                    saved = self.workspace.call("save_project", {
+                        "path": path, "text": msg["content"], "expected": grant[1],
+                    })
+                finally:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
                 self.seen[path] = saved["sha256"]
                 success = True
             finally:
@@ -688,9 +730,66 @@ class Session:
             self.finish_tool(self.local_tool, success)
             self.local_tool = None
 
+    def announce_commands(self):
+        commands = [
+            {"name": "skills", "description": "Refresh project skills from skills/<name>/SKILL.md"},
+            {"name": "access", "description": "Check project command access without changing it"},
+        ]
+        for name in self.skills:
+            commands.append({"name": "$" + name, "description": f"Use skills/{name}/SKILL.md",
+                             "input": {"hint": "Task"}})
+        self.update("available_commands_update", availableCommands=commands)
+
+    def refresh_skills(self):
+        skills = project_skills(self.workspace)
+        if skills != self.skills:
+            self.skills = skills
+            self.announce_commands()
+
+    def access_status(self):
+        status = []
+        if self.unavailable():
+            status.append("The editor connection is unavailable.")
+        elif not self.commands.capable:
+            status.append("Project shell capability was not advertised by the slot.")
+        if not self.commands.bound():
+            status.append("The selected project changed. Reopen the workspace.")
+        elif self.commands.access.snapshot() is None:
+            status.append("No valid project grant for this folder.")
+        if status:
+            return "Local commands unavailable. " + " ".join(status)
+        return ("Local commands are eligible for the next turn. The tool policy and "
+                "project grant are checked again for each command.")
+
     def prompt(self, params):
         prompt = prompt_text(params.get("prompt"), self.host.editor.MAX_PROMPT, self.workspace)
         parts = prompt.strip().split(maxsplit=1)
+        if parts[0] in ("/skills", "/access"):
+            if len(parts) != 1 or len(params["prompt"]) != 1:
+                raise invalid(f"Send {parts[0]} by itself.")
+            if parts[0] == "/access":
+                self.text(self.access_status())
+            else:
+                self.refresh_skills()
+                listing = "\n".join("$" + name for name in self.skills)
+                self.text(("Project skills\n" + listing if listing else "No project skills found.")
+                          + "\nProject skills use skills/<name>/SKILL.md. "
+                          "Personal skills are excluded.")
+            return {"stopReason": "end_turn"}
+        command = parts[0].removeprefix("/")
+        if command.startswith("$") and SKILL_NAME.fullmatch(command[1:]):
+            name = command[1:]
+            self.refresh_skills()
+            if name not in self.skills:
+                self.text("Project skill unavailable. Use /skills to refresh the list.")
+                return {"stopReason": "end_turn"}
+            # The existing client file tool will revalidate the path on actual use.
+            prompt = (f"Use client_view_file to read skills/{name}/SKILL.md relative to the "
+                      "virtual project root. Use this project skill for the task within the "
+                      "current permissions. If unreadable, report it and stop.\n\n"
+                      + (parts[1] if len(parts) == 2 else "Describe this skill."))
+            if len(prompt.encode()) > self.host.editor.MAX_PROMPT:
+                raise invalid("Shorten the project skill request.")
         if parts[0] == "/workspace":
             # A workspace change is a local management action, never an instruction
             # obtained by concatenating attachments, multiple blocks or multiline text.
@@ -712,10 +811,13 @@ class Session:
                 self.writing = self.local_tool = None
                 self.workspace = selected
                 self.commands.retire_stale_input(self)
+                self.refresh_skills()
             self.text(message)
             return {"stopReason": "end_turn"}
         if parts[0] == "/help":
             self.text("Use T3’s model picker or /model to see available Gemini models. "
+                      "Use /skills to find project skills, $name to request one and "
+                      "/access to check local command access. "
                       "Use Supervised mode to review changes in the default editor. "
                       "For project commands, run ccfleet gemini --full-access in a local "
                       "terminal. With all-projects access enabled on this Mac, "
@@ -850,9 +952,7 @@ class Bridge:
         self.output_lock = threading.Lock()
         self.lock = threading.RLock()
         self.initialized = False
-        self.session = None
-        self.active = None
-        self.worker = None
+        self.sessions = {}
         self.pending = {}
         self.closed = False
 
@@ -873,7 +973,7 @@ class Bridge:
         with self.lock:
             if self.closed or session.unavailable():
                 return False
-            self.pending[ident] = answer
+            self.pending[ident] = (session, answer)
         try:
             session.commands.check_mutation()
             self.write({"id": ident, "method": "session/request_permission", "params": {
@@ -895,20 +995,19 @@ class Bridge:
             with self.lock:
                 self.pending.pop(ident, None)
 
-    def interrupt(self, *, turn_only=False):
-        if self.session:
-            if turn_only:
-                self.session.cancel_turn()
-            else:
-                self.session.interrupt()
-        for answer in self.pending.values():
-            with contextlib.suppress(queue.Full):
-                answer.put_nowait(None)
+    def interrupt(self, session, *, turn_only=False):
+        if turn_only:
+            session.cancel_turn()
+        else:
+            session.interrupt()
+        for owner, answer in self.pending.values():
+            if owner is session:
+                with contextlib.suppress(queue.Full):
+                    answer.put_nowait(None)
 
     def discard(self, session):
         session.close()
-        if self.session is session:
-            self.session = None
+        self.sessions.pop(session.id, None)
 
     def perform(self, session, method, params, ident):
         result = None
@@ -986,12 +1085,14 @@ class Bridge:
                             self.error(ident, error.code, str(error))
                         else:
                             self.write({"id": ident, "result": result})
+                            if method == "session/new":
+                                session.announce_commands()
                 except (OSError, ValueError):
-                    if self.session is session:
+                    if session.id in self.sessions:
                         self.discard(session)
                     self.closed = True
                 finally:
-                    self.active = None
+                    session.active = None
 
     def handle(self, msg):
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
@@ -1003,14 +1104,14 @@ class Bridge:
             if method is None:
                 if isinstance(ident, str) and ident in self.pending:
                     with contextlib.suppress(queue.Full):
-                        self.pending[ident].put_nowait(msg.get("result"))
+                        self.pending[ident][1].put_nowait(msg.get("result"))
                 return
             params = msg.get("params", {})
+            sid = params.get("sessionId") if isinstance(params, dict) else None
+            session = self.sessions.get(sid) if isinstance(sid, str) else None
             if ident is None:
-                if (method == "session/cancel" and isinstance(params, dict) and self.session
-                        and params.get("sessionId") == self.session.id
-                        and self.active == "session/prompt"):
-                    self.interrupt(turn_only=True)
+                if method == "session/cancel" and session and session.active == "session/prompt":
+                    self.interrupt(session, turn_only=True)
                 return
             if type(ident) not in (str, int) or not isinstance(method, str):
                 self.error(None, -32600, "Invalid request.")
@@ -1036,28 +1137,28 @@ class Bridge:
                 if method not in ("session/new", "session/prompt", "session/set_config_option",
                                   "session/set_model", "session/close"):
                     raise RpcError(-32601, "Method not available.")
-                if method != "session/new" and (
-                        not self.session or params.get("sessionId") != self.session.id):
+                if method == "session/new":
+                    if len(self.sessions) >= MAX_SESSIONS:
+                        raise RpcError(INTERNAL_ERROR, "Both Gemini threads on this connection "
+                                       "are in use. Wait for a thread to finish and retry.")
+                    session = Session(self, params)
+                    self.sessions[session.id] = session
+                elif session is None:
                     raise invalid("Session unavailable. Start a new T3 thread.")
                 if method == "session/close":
-                    if self.active:
-                        self.interrupt()
+                    if session.active:
+                        self.interrupt(session)
                     else:
-                        self.discard(self.session)
+                        self.discard(session)
                     self.write({"id": ident, "result": {}})
                     return
-                if self.active:
+                if session.active:
                     raise RpcError(INTERNAL_ERROR, "A Gemini request is in progress.")
-                if method == "session/new":
-                    if self.session is not None:
-                        raise RpcError(INTERNAL_ERROR,
-                                   "This connection already has an open Gemini thread.")
-                    self.session = Session(self, params)
-                self.active = method
-                self.worker = threading.Thread(
-                    target=self.perform, args=(self.session, method, params, ident), daemon=True,
+                session.active = method
+                session.worker = threading.Thread(
+                    target=self.perform, args=(session, method, params, ident), daemon=True,
                 )
-                self.worker.start()
+                session.worker.start()
             except RpcError as exc:
                 self.error(ident, exc.code, str(exc))
 
@@ -1081,11 +1182,14 @@ class Bridge:
         finally:
             with self.lock:
                 self.closed = True
-                self.interrupt()
-                if self.session is not None and not self.active:
-                    self.discard(self.session)
-            if self.worker and self.worker.ident is not None:
-                self.worker.join(timeout=5)
+                sessions = list(self.sessions.values())
+                for session in sessions:
+                    self.interrupt(session)
+                    if not session.active:
+                        self.discard(session)
+            for session in sessions:
+                if session.worker and session.worker.ident is not None:
+                    session.worker.join(timeout=5)
         return 0
 
 

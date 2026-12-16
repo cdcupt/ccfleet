@@ -50,6 +50,7 @@ MAX_TEXT = workspace_tools.LIMIT
 ACP_LIMIT = 4 * 1024 * 1024
 MCP_NAME = "ccfleetlocal"
 MAX_MODELS = 128
+MAX_EDITOR_WORKERS = 2
 CANCEL_GRACE = 12.0
 PROMPT_IDLE_SECONDS = 900
 PROXY_IDLE_SECONDS = 180
@@ -92,9 +93,18 @@ GUIDE = (
     "make_project_directory and test_project for local directories and tests. These are lazy "
     "tools: invoke call_mcp_tool with ServerName=ccfleetlocal, ToolName=test_project, Arguments={} "
     "for tests. For list_project or make_project_directory use Arguments with the relative path. "
+    "For project skills, list skills on the connected computer and use client_view_file "
+    "for skills/<name>/SKILL.md. Distinguish these from the agent's built-in skills. "
+    "Do not present the slot's temporary paths as files on the connected computer. "
     "The slot's "
     "filesystem, shell and terminal are outside this project. If a client operation fails "
     "or the user declines it, explain why and wait for the user's next instruction.\n\n"
+)
+NO_SHELL_GUIDE = (
+    "Local shell and publishing are disabled for this turn, even if listed by MCP. "
+    "Do not call run_local_command or publish_project. Use the connected editor's file "
+    "tools for project inspection. If a command is needed, report the limitation. "
+    "Do not infer that the user declined a prompt.\n\n"
 )
 PROJECT_SHELL_GUIDE = (
     "For this turn, this project's owner has enabled local commands. Use call_mcp_tool with "
@@ -1102,7 +1112,8 @@ def interact(agent, device, lease=None):
                 {
                     "sessionId": agent.sid,
                     "prompt": [{"type": "text",
-                                "text": GUIDE + (PROJECT_SHELL_GUIDE if project_shell else "")
+                                "text": GUIDE + (PROJECT_SHELL_GUIDE if project_shell
+                                                 else NO_SHELL_GUIDE)
                                 + prompt}],
                 },
                 timeout=PROMPT_IDLE_SECONDS,
@@ -1279,12 +1290,15 @@ def serve():
             server.bind(str(path))
             os.chmod(path, 0o600)
             server.listen(5)
-            child = None
+            # One process, socket, isolated editor profile and tool channel per connection.
+            # Keep the service lock exclusive. Never evict a live worker for a new peer.
+            children = []
             while True:
                 conn, _ = server.accept()
                 with conn:
                     try:
                         mac_relay_client.require_peer(conn, owner.pw_uid)
+                        children = [p for p in children if p.poll() is None]
                         conn.settimeout(1)
                         role = conn.recv(1)
                         if role == b"P":
@@ -1293,7 +1307,7 @@ def serve():
                         if role != b"S":
                             continue
                         conn.settimeout(None)
-                        if child is not None and child.poll() is None:
+                        if len(children) >= MAX_EDITOR_WORKERS:
                             # Read the fingerprint before returning the busy error.
                             conn.settimeout(2)
                             conn.recv(32, socket.MSG_WAITALL)
@@ -1317,6 +1331,7 @@ def serve():
                             ],
                             pass_fds=(conn.fileno(),),
                         )
+                        children.append(child)
                     except (OSError, ValueError):
                         continue
 

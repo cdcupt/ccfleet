@@ -12,6 +12,11 @@ EDITOR_LABEL = "io.ccfleet.private-owner-gemini-editor"
 
 
 PREDECESSORS = {
+    # The 0.2.33 default copy used the 0.2.28 ACP bytes. Its pinned historical
+    # snapshot remains available separately for existing signed launchers.
+    "gemini_acp_client-0.2.33.py": {
+        "0f6db63e11ef31d6714859f14df4654a34622cc6b5797a69fc025cf4ae42d579",
+    },
     "project_files.py": {
         "853eb15e1d44738b23ad78329b398637423f72c98bcd32e01e44fd83194cb8c9",
         "36eb61aa64f5d70a546fe26f4f9e5a6775a0d33bef647e8621818c1dfb8dcde9",
@@ -26,6 +31,7 @@ PREDECESSORS = {
         "b6fcca670d4f5dfa393385dc7466716ab392b541d488e6ec7f8be9b73aa1331e",
     },
     "gemini_editor_slot.py": {
+        "d6e7d11189256040b9030aef341c1193e6b188c21c6cdef09f1005eef5053863",
         "feac0c1c087361fa2b7c8d7ff4009f86bb2b0f12cc083f2f926e8cc22272b2ea",
         "8f14f817069275d80350d88a50a5acd5e4f463c3d421a738ac9b80f0192a88bb",
         "bdb0a586c2eb21f219ee29faf05311fb2a00295bb0a49b32c47c2c0c7807de32",
