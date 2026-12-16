@@ -22,6 +22,9 @@ PREDECESSORS = {
         "fa617a5d93bf2074d92f13a94ee3c5fb07b938fe30ee24262d9a2725359192db",
         "92d538c2b46ced80e3d4e15422d404da4ea073a4c523c53f3c560fe6040ac24b",
     },
+    "gemini_editor_distribution.py": {
+        "b6fcca670d4f5dfa393385dc7466716ab392b541d488e6ec7f8be9b73aa1331e",
+    },
     "gemini_editor_slot.py": {
         "feac0c1c087361fa2b7c8d7ff4009f86bb2b0f12cc083f2f926e8cc22272b2ea",
         "8f14f817069275d80350d88a50a5acd5e4f463c3d421a738ac9b80f0192a88bb",

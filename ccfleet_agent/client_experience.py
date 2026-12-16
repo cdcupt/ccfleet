@@ -702,13 +702,17 @@ def _google_manifest(command, stage):
     return manifest
 
 
-def _install_slot_google(state, installed, command, stage, manifest):
+def _install_slot_google(state, installed, command, stage, manifest, occupied=False):
     version = tuple(map(int, manifest["version"].split(".")))
     arch = manifest["arch"]
     managed = state / "runtime" / "agy"
     default = Path.home() / ".local/bin/agy"
-    # Upgrade our ordinary per-user binary; keep package-manager executables and symlinks intact.
-    use_default = (not installed or Path(installed) == default) and not default.is_symlink()
+    # An existing default may have failed verification or belong to another tool.
+    # Replace it only when it was the verified binary the user chose to update.
+    if installed:
+        use_default = Path(installed) == default and not default.is_symlink()
+    else:
+        use_default = not occupied and not os.path.lexists(default)
     target = default if use_default else managed
     replaced = target.lstat() if target.exists() else None
     if replaced and (not stat.S_ISREG(replaced.st_mode) or replaced.st_uid != os.getuid()
@@ -741,8 +745,17 @@ def _local_agent(agent, state, find, stage, env):
     paths = [state / "runtime" / "agy"]
     if binary:
         paths.append(Path(binary))
-    versions = [(str(path), _google_version(path, stage))
-                for path in dict.fromkeys(paths) if path.is_file()]
+        paths.append(Path.home() / ".local/bin/agy")
+    # A PATH entry can be a package-manager shim, another program named agy,
+    # or an incompatible build. Never execute it before signature verification.
+    # One bad candidate must not hide a valid managed installation.
+    versions = []
+    for path in dict.fromkeys(paths):
+        try:
+            if path.is_file():
+                versions.append((str(path), _google_version(path, stage)))
+        except (OSError, ExperienceError, subprocess.SubprocessError):
+            continue
     return max(versions, key=lambda pair: pair[1], default=(None, ()))
 
 
@@ -797,7 +810,9 @@ def prepare_agent(agent: str, state: Path, find: Callable[[], Optional[str]],
                 if installed and (version >= required or not binary):
                     return installed
                 if manifest:
-                    return _install_slot_google(state, installed, slot_command, stage, manifest)
+                    occupied = not installed and bool(find())
+                    return _install_slot_google(state, installed, slot_command, stage, manifest,
+                                                occupied=occupied)
                 print(f"Installing Claude Code {target}…" if not installed else
                       f"Updating Claude Code to {target}…", file=sys.stderr, flush=True)
                 if not installed:
@@ -819,7 +834,15 @@ def prepare_agent(agent: str, state: Path, find: Callable[[], Optional[str]],
     except (OSError, KeyError, json.JSONDecodeError, tarfile.TarError,
             subprocess.SubprocessError) as exc:
         if agent == "agy":
-            raise ExperienceError("unable to verify or install agy from the paired slot") from exc
+            if isinstance(exc, (json.JSONDecodeError, KeyError)):
+                message = "invalid agy release metadata from the paired slot"
+            elif isinstance(exc, tarfile.TarError):
+                message = "invalid agy release archive from the paired slot"
+            elif isinstance(exc, subprocess.SubprocessError):
+                message = "agy signature or sandboxed version check failed on this Mac"
+            else:
+                message = "could not install agy on this Mac; check disk space and permissions"
+            raise ExperienceError(message) from exc
         raise ExperienceError("could not verify or install Claude Code: check the vendor "
                               "connection and installation permissions") from exc
 

@@ -128,3 +128,31 @@ def test_refuses_symlink_or_other_user_writable_cache(slot, tmp_path):
     os.chmod(cache, 0o777)
     with pytest.raises((OSError, ValueError)):
         dist.ensure_runtime(home)
+
+
+@pytest.mark.parametrize("arch,platform,suffix", [
+    ("arm64", "darwin-aarch64", "arm64"),
+    ("x86_64", "darwin-x86_64", "x64"),
+])
+def test_bundled_cli_registry_keeps_verified_standalone_editor(slot, monkeypatch, arch, platform, suffix):
+    home, entry, manifest, calls, checks = slot
+    monkeypatch.setattr(dist.platform, "machine", lambda: arch)
+    monkeypatch.setitem(dist.PLATFORMS, arch, (platform, entry["sha256"]))
+    manifest["version"] = "1.5.29"
+    manifest["distribution"]["binary"] = {platform: entry}
+    folder = "arm" if arch == "arm64" else "x64"
+    entry.update(cmd="./antigravity", args=["acp", "--process-per-session"], sha256="b"*64,
+                 archive="https://storage.googleapis.com/antigravity-public/antigravity-cli/"
+                         f"1.5.29-4984632496750592/darwin-{folder}/cli_mac_{suffix}.tar.gz")
+    binary = dist.ensure_runtime(home)
+    assert binary.name == "agy_acp_server.par"
+    assert dist.ensure_runtime(home) == binary
+    assert calls == [dist.REGISTRY, dist._url(dist.BASELINE, arch), dist.REGISTRY]
+    assert checks == list(dist.IDENTITIES) * 2
+    for change in ({"args": ["acp", "--login"]}, {"archive": "https://untrusted.invalid/a.tar.gz"},
+                   {"sha256": None}, {"cmd": "./other"}):
+        original = entry.copy()
+        entry.update(change)
+        with pytest.raises(ValueError, match="unrecognized"):
+            dist.ensure_runtime(home)
+        entry.update(original)

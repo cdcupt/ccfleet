@@ -277,3 +277,56 @@ def test_only_explicit_approval_downloads_an_agy_update(tmp_path, monkeypatch, a
     assert actions == (["archive"] if accept else [])
     assert path == str(state / "runtime/agy" if accept else vendor)
     assert vendor.read_bytes() == b"existing package-manager binary"
+
+
+@pytest.mark.parametrize("existing", ["external", "default", "default-link"])
+def test_unverified_agy_is_preserved_and_managed_binary_reused(tmp_path, monkeypatch, existing):
+    home = tmp_path / "home"
+    state = home / "fleet"
+    managed = state / "runtime/agy"
+    default = home / ".local/bin/agy"
+    default.parent.mkdir(parents=True)
+    external = home / "unrelated"
+    external.write_bytes(b"unrelated executable")
+    if existing == "default-link":
+        default.symlink_to(external)
+    elif existing == "default":
+        default.write_bytes(external.read_bytes())
+    path = external if existing == "external" else default
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(ux, "_google_manifest", lambda *_: {"arch":"arm64","version":"2.0.0","sha512":SUM})
+    def version(candidate, stage):
+        if candidate == managed:
+            return (2, 0, 0)
+        raise ux.subprocess.CalledProcessError(1, ["codesign"])
+    monkeypatch.setattr(ux, "_google_version", version)
+    actions = []
+    def transfer(command, request, dest, *_):
+        actions.append(request["op"])
+        dest.write_bytes(ARCHIVE)
+    def install(archive, digest, target, version, stage, replaced):
+        assert target == managed and replaced is None
+        target.parent.mkdir(parents=True)
+        target.write_bytes(archive.read_bytes())
+    monkeypatch.setattr(ux, "slot_artifact", transfer)
+    monkeypatch.setattr(ux, "_install_google", install)
+    for _ in range(2):
+        assert ux.prepare_agent("agy", state, lambda: str(path), slot_command=["slot"]) == str(managed)
+    assert actions == ["archive"]
+    assert path.read_bytes() == external.read_bytes() == b"unrelated executable"
+    assert default.is_symlink() == (existing == "default-link")
+
+
+def test_bad_download_is_never_treated_as_an_existing_candidate(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(ux, "_google_manifest", lambda *_: {"arch":"arm64","version":"2.0.0","sha512":SUM})
+    monkeypatch.setattr(ux, "slot_artifact", lambda _, q, dest, *_args: dest.write_bytes(ARCHIVE))
+    def reject(*args):
+        raise ux.subprocess.CalledProcessError(1, ["codesign", "private-path"])
+    monkeypatch.setattr(ux, "_install_google", reject)
+    with pytest.raises(ux.ExperienceError, match="signature") as error:
+        ux.prepare_agent("agy", tmp_path / "config", lambda: None, slot_command=["slot"])
+    assert "private-path" not in str(error.value)
+    assert not (tmp_path / ".local/bin/agy").exists()
