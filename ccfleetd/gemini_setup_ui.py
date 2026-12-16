@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from html import escape
 
-from . import agent_guide, gemini_setup_store, resets
+from . import agent_guide, client_setup, gemini_setup_store, resets
 from .bilingual import bi, label
 
 PATH = "/account/gemini"
@@ -28,6 +28,7 @@ animation:cf-rise .48s var(--ease) both}
 .gemini-page .gm-panel pre:not(.gm-code){max-width:100%;overflow-x:auto;padding:12px 14px;
 border-radius:10px;background:var(--inset);border:1px solid var(--rule-soft);font-size:13px;
 line-height:1.65}
+.gemini-page .gm-panel .code-box>pre{padding-right:78px}
 .gemini-page .gm-panel h2{font-family:var(--serif);font-size:22px;font-weight:500;
 line-height:1.35;margin:0 0 20px}
 .gm-form{display:grid;gap:20px;margin:0}.gm-field{display:grid;align-content:start;gap:7px;min-width:0}
@@ -343,7 +344,9 @@ def account_link(pairing):
     else:
         action = tr("Pair a computer", "配对电脑")
     return ('<p><strong>Gemini</strong> · ' + pairing_summary(pairing)
-            + '</p><p><a class="btn" href="' + PATH + '#subscription">' + action + '</a></p>')
+            + '</p><p><a class="btn" href="' + PATH + '#subscription">' + action + '</a> '
+            + '<a href="/docs/guide#install">' + tr("Install CC Fleet", "安装 CC Fleet")
+            + '</a></p>')
 
 
 def workspace_form(csrf, fields, consent, action):
@@ -460,26 +463,30 @@ def workspace_panel(csrf, ready, pairing, slot_id):
             + tr("Antigravity subscription", "Antigravity 订阅") + '</h2><p><strong>'
             + pairing_summary(pairing) + '</strong></p>'
             + offline + '<p>'
-            + tr("Open your project in T3 Code on your Mac. CCFleet connects it to Antigravity "
-                 "on your private Mac slot. Sign in to Google on the slot. Your subscription "
-                 "covers the model calls without a Gemini API key.",
-                 "在这台 Mac 的 T3 Code 中打开项目。CCFleet 会连接专属 Mac 槽位上的 Antigravity。"
-                 "只需在槽位登录 Google，模型调用使用订阅额度，无需 Gemini API 密钥。")
+            + tr("Use Gemini in Terminal or T3 Code on your Mac. Sign in to Google on your "
+                 "private Mac slot. Model calls use your Antigravity subscription.",
+                 "在自己的 Mac 上通过终端或 T3 Code 使用 Gemini。请在专属 Mac 槽位上登录 "
+                 "Google，模型调用使用你的 Antigravity 订阅额度。")
             + '</p><p class="gm-secondary">'
             + tr("The slot receives requested file contents and test output. These may reach "
                  "Google as model context.", "槽位会收到按需读取的文件内容和测试输出。"
                  "这些内容也可能作为模型上下文发送给 Google。")
             + '</p>'
+            + '<h3>' + tr("Install CC Fleet on a new Mac", "在新 Mac 上安装 CC Fleet") + '</h3>'
+            + client_setup.mac_install()
+            + bi('<p>Already installed? Run <code>ccfleet update</code> to update it. '
+                 '<a href="/docs/guide#install">Installation guide</a></p>',
+                 '<p>已经安装？运行 <code>ccfleet update</code> 即可更新。'
+                 '<a href="/docs/guide#install">查看安装指南</a></p>')
+            + '<h3>' + tr("Pair each Mac once", "每台 Mac 只需配对一次") + '</h3>'
             + reusable_controls(csrf, pairing["enrollment_id"], ready)
-            + '<h3>' + tr("Pair each Mac once", "每台 Mac 只需配对一次") + '</h3><p>'
-            + tr("Run these commands on each trusted Mac, including one already paired with "
+            + '<p>'
+            + tr("Run this command on each trusted Mac, including one already paired with "
                  "Claude. Paste your saved setup code at the hidden prompt. Pairing returns "
                  "you to the terminal.",
                  "在每台受信任的 Mac 上运行以下命令，已配对 Claude 的 Mac 也需要这一步。"
                  "按提示粘贴保存的配对码（输入不会显示）。配对完成后会返回终端。")
-            + '</p><pre><code>ccfleet update\nccfleet pair gemini</code></pre>'
-            + '<p><a href="/docs/guide#t3-install">'
-            + tr("Install CCFleet on a new Mac", "在新 Mac 上安装 CCFleet") + '</a></p>'
+            + '</p>' + client_setup.copy_pre("ccfleet pair gemini")
             + t3_setup()
             + bi('<p>If T3 is already configured, open your project and choose CCFleet Gemini. '
                  'For the native terminal, run <code>ccfleet gemini</code> (add '
@@ -510,22 +517,23 @@ def workspace_result(code, slot, keys, binding, grants, viewer, script, *, reusa
     if reusable:
         title = tr("Reusable Gemini setup code", "可重复使用的 Gemini 配对码")
         instructions = tr("Save this code in your password manager now. It’s shown only once. "
-                          "On each Mac you trust, update CCFleet and paste the same code "
-                          "at the prompt. After pairing, open your Gemini connection in T3.",
+                          "Run the pairing command on each trusted Mac and paste the code "
+                          "at the hidden prompt.",
                           "请立即将配对码保存到密码管理器，此码只显示一次。"
-                          "在每台受信任的 Mac 上更新 CCFleet，再按提示粘贴同一个码。"
-                          "配对后可在 T3 中打开 Gemini 连接。")
-        command = "ccfleet update\nccfleet pair gemini"
+                          "在每台受信任的 Mac 上运行配对命令，按提示粘贴配对码。"
+                          "输入时不会显示字符。")
         followup = pairing_help() + t3_setup()
     else:
         title = tr("One-time Antigravity pairing code", "Antigravity 一次性配对码")
         instructions = tr("On the Mac you’re pairing, open a terminal and run this command. "
                           "Paste the code at the prompt within 10 minutes.",
                           "在待配对 Mac 上打开终端并运行此命令，然后在 10 分钟内按提示粘贴配对码。")
-        command = "ccfleet gemini"
         followup = ('<p><a href="' + WORKSPACE_DOWNLOAD + '">'
                     + tr("Download the Mac launcher", "下载 Mac 启动器") + '</a></p>')
-    content = ('<p>' + instructions + '</p><pre><code>' + command + '</code></pre>'
+    content = ('<p>' + instructions + '</p>'
+               + '<p><a href="/docs/guide#install" target="_blank" rel="noopener noreferrer">'
+               + tr("Open the installation guide in a new tab", "在新标签页查看安装步骤")
+               + '</a></p>' + client_setup.copy_pre("ccfleet pair gemini")
                + '<pre class="gm-code" id="gemini-code">' + escape("agy1-" + code)
                + '</pre><div class="gm-copy-line"><button type="button" id="gemini-copy" hidden>'
                + tr("Copy code", "复制配对码") + '</button><span id="copy-status" role="status">'

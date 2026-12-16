@@ -134,11 +134,15 @@ def test_setup_precedes_launch_with_distinct_own_authorizer_and_Devin_target(set
     page = Flow(source)
     commands = [element.text for element in page.inside(connection(page), "code")]
     assert commands == [
-        "ccfleet update",
+        "curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/laptop/install.sh | bash -s -- --setup",
         "ccfleet gateway setup --slots alice-devin --provider devin",
         "ccfleet claude --transport gateway --slot alice-devin --model claude-opus-5-5 "
         "--effort max --new -- --safe-mode",
     ]
+    claude = connection(page, "anthropic")
+    assert page.inside(claude, "code")[0].text == commands[0]
+    assert "open" in page.inside(claude, "details")[0].attrs
+    assert any(a.attrs["href"].endswith("/docs/guide#install") for a in page.find("a"))
     assert "bob-private" not in source and "Bob private key" not in source
     secrets = (c.existing["key_token"], c.foreign["key_token"], SESSION,
                c.binding["account_fp"], c.binding["claim_id"],

@@ -234,16 +234,12 @@ def t3_gemini() -> str:
              '并将它保存在密码管理器中。配对码仅显示一次。'
              '在每台受信任的 Mac 上运行以下命令，按提示粘贴同一个码（输入不会显示）。'
              '已配对 Claude 的 Mac 也需要这一步。</p>')
-        + '<details id="t3-install"><summary>'
-        + label("Install CCFleet on a new Mac", "在新 Mac 上安装 CCFleet", inline=True)
-        + '</summary>'
-        + bi('<p>If the terminal cannot find <code>ccfleet</code>, install the client and add '
-             'its directory to this terminal’s search path.</p>',
-             '<p>如果终端找不到 <code>ccfleet</code>，请安装客户端，并将其目录加入当前终端的'
-             '命令搜索路径。</p>')
-        + '<pre><code>curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/'
-          'laptop/install.sh | bash\nexport PATH="$HOME/.local/bin:$PATH"</code></pre></details>'
-        + '<pre><code>ccfleet update\nccfleet pair gemini</code></pre>'
+        + bi('<p>First time here? <a href="#install">Install CC Fleet</a> first. '
+             'If already installed, run <code>ccfleet update</code>. Skip pairing if this '
+             'Mac is already paired with Gemini.</p>',
+             '<p>首次使用请先<a href="#install">安装 CC Fleet</a>。已经安装的用户可运行 '
+             '<code>ccfleet update</code> 更新。如果这台 Mac 已配对 Gemini，可跳过配对。</p>')
+        + '<pre><code>ccfleet pair gemini</code></pre>'
         + bi('<p>Pairing returns you to the terminal. Each Mac gets its own connection, '
              'which you can remove from the Gemini account page.</p>',
              '<p>配对完成后会返回终端。每台 Mac 都有独立的连接，可在 Gemini 页面单独移除。</p>')

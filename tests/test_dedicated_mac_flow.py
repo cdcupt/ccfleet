@@ -52,6 +52,7 @@ def test_two_macs_and_hosted_slot_are_private_and_separately_selectable(
     for slot, name in ((one, "Living room Mac"), (two, "Studio Mac"), ("s6", "")):
         code, body, _ = request(dedicated_slots.slot_url(slot), "alice")
         assert code == 200 and f'value="{slot}" selected' in body
+        assert 'href="/docs/guide#install"' in body
         assert all(f'value="{n}"' in body for n in (one, two, "s6"))
         assert name in body
         assert request(dedicated_slots.slot_url(slot), "bob")[0] == 404
