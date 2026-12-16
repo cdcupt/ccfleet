@@ -55,8 +55,12 @@ def body(text="hello", response=None):
     return {"contents": contents, "tools": TOOLS}
 
 
+@pytest.mark.parametrize("options", [{}, {"model": "gemini-4-carbon", "effort": "medium"},
+                                     {"pick_model": True}])
 @pytest.mark.parametrize("review", [False, True])
-def test_launcher_runs_the_terminal_over_the_existing_gemini_transport(tmp_path, monkeypatch, review):
+def test_launcher_runs_the_terminal_over_the_existing_gemini_transport(
+    tmp_path, monkeypatch, review, options
+):
     cli = runpy.run_path(str(ROOT / "laptop/ccfleet"))
     scope = cli["cmd_gemini"].__globals__
     assert cli["NATIVE_TERMINAL_HASH"] == hashlib.sha256(
@@ -88,7 +92,7 @@ def test_launcher_runs_the_terminal_over_the_existing_gemini_transport(tmp_path,
 
     def component(name, digest, operation, slot_command):
         loaded.append((name, digest, operation, slot_command))
-        return SimpleNamespace(run=lambda *a, **kw: calls.append((a, kw)))
+        return SimpleNamespace(run=lambda *a, **kw: calls.append((a, kw)) or 0)
 
     monkeypatch.setitem(scope, "slot_component", component)
     def prepare(name, *, slot_command):
@@ -96,12 +100,12 @@ def test_launcher_runs_the_terminal_over_the_existing_gemini_transport(tmp_path,
         return "/trusted/agy"
     monkeypatch.setitem(scope, "prepare_agent", prepare)
     args = SimpleNamespace(
-        project=str(tmp_path), slot="", pair=False, preview=False, native=True, review=review
+        project=str(tmp_path), slot="", pair=False, preview=False, native=True, review=review, **options
     )
     assert cli["cmd_gemini"](args) == 0
     assert calls == [
         (("/trusted/agy", tmp_path, ["paired-transport", "ccfleet-gemini-native-v1"]),
-         {"review": review})
+         {"review": review, **options})
     ]
     assert loaded == [
         (
@@ -155,7 +159,7 @@ def test_interactive_gemini_chooses_its_mode(flags, expected, tmp_path, monkeypa
         ops.append(operation)
         if operation == "workspace-tools":
             return SimpleNamespace(export_branch_bundle=None)
-        return SimpleNamespace(run=lambda *a, **k: launched.append(a))
+        return SimpleNamespace(run=lambda *a, **k: launched.append(a) or 0)
 
     monkeypatch.setitem(scope, "slot_component", component)
     assert cli["main"](["gemini", "--project", str(tmp_path), *flags]) == 0
@@ -529,6 +533,8 @@ def test_manifest_installed_terminal_runs_without_component_download(tmp_path, m
 def test_native_header_and_permissions_apply_to_the_local_agy_process(tmp_path, monkeypatch, review):
     launched = []
     stream = packet({"ready": "ccfleet-native-v1"})
+    monkeypatch.setattr(terminal, "slot_catalog", lambda _: ())
+    monkeypatch.setattr(terminal, "handshake", terminal.receive)
 
     @contextlib.contextmanager
     def process(command, **_):
@@ -1208,7 +1214,7 @@ def test_desktop_propagates_the_gui_exit_status(tmp_path, monkeypatch, status, e
                         lambda **kw: contextlib.nullcontext(str(tmp_path)))
     monkeypatch.setattr(terminal, "child", lambda *a, **kw: contextlib.nullcontext(
         SimpleNamespace(poll=lambda: status)))
-    monkeypatch.setattr(terminal, "desktop_models", lambda _: ())
+    monkeypatch.setattr(terminal, "slot_catalog", lambda _: ())
     assert terminal.run_desktop(tmp_path, [], profile=tmp_path / "profile") == expected
 
 
@@ -1321,7 +1327,7 @@ def test_older_slot_keeps_legacy_default_without_sending_a_model(tmp_path, monke
     proc = relay()
     monkeypatch.setattr(terminal, "child", lambda *a, **kw: contextlib.nullcontext(proc))
     monkeypatch.setattr(terminal, "handshake", lambda *_: next(replies))
-    assert terminal.desktop_models(["old-slot"]) == ()
+    assert terminal.slot_catalog(["old-slot"]) == ()
     assert proc.stdin.getvalue() == b""
     assert "Update the CCFleet slot service" in capsys.readouterr().err
     session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
@@ -1333,7 +1339,7 @@ def test_older_slot_keeps_legacy_default_without_sending_a_model(tmp_path, monke
 
 def test_model_switch_during_tool_approval_finishes_the_original_turn(tmp_path, monkeypatch):
     session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
-    session.desktop_models = ("model-a", "model-b")
+    session.models = ("model-a", "model-b")
     events = iter([{"call": "c" * 32, "name": "read_file", "args": {"Path": "/x"}},
                    {"answer": "done"}])
     monkeypatch.setattr(session, "_take", lambda turn: next(events))
@@ -1376,7 +1382,7 @@ raise SystemExit(t.bridge(sys.stdin.buffer, sys.stdout.buffer, sys.argv[2], lamb
     monkeypatch.setenv("HOME", str(tmp_path))
     cmd = [sys.executable, "-c", code, str(ROOT), str(executable)]
     desktop = terminal.Desktop(cmd, tmp_path, tmp_path)
-    desktop.models = terminal.desktop_models(cmd)
+    desktop.models = terminal.slot_catalog(cmd)
     assert desktop.models == ("model-a", "model-b") and not log.exists()
     original_take = terminal.Session._take
     monkeypatch.setattr(terminal.Session, "_take", lambda s, t: original_take(s, t, timeout=10))
@@ -1449,3 +1455,149 @@ def test_oversized_model_handoff_keeps_original_session(monkeypatch):
     assert bridge._transport() is None
     assert bridge.model == "a" and bridge.turn is None
     assert "too long" in frames(bridge.out)[0]["failed"]
+
+
+SLOT_MODELS = ("gemini-4-neon-high", "gemini-4-neon-low", "gemini-4-carbon-medium",
+               "gemini-pro-orchestrator", "claude-sonnet-5-5-high")
+
+
+def test_native_selection_and_picker_are_bounded_by_the_paired_account(monkeypatch):
+    choose = terminal.choose_model
+    assert choose(SLOT_MODELS) == SLOT_MODELS[0]
+    assert choose(SLOT_MODELS, effort="low") == SLOT_MODELS[1]
+    assert choose(SLOT_MODELS, "gemini-4-carbon") == SLOT_MODELS[2]
+    assert choose(SLOT_MODELS, "gemini-4-carbon", "medium") == SLOT_MODELS[2]
+    assert choose(SLOT_MODELS, SLOT_MODELS[3]) == SLOT_MODELS[3]
+    assert choose(SLOT_MODELS, "claude-sonnet-5-5", "high") == SLOT_MODELS[4]
+    for model, effort in [("", None), ("../bad", None), ("gemini-4-neon-high", "low"),
+                          ("gemini-4-neon", "max"), ("missing", None)]:
+        with pytest.raises(ValueError):
+            choose(SLOT_MODELS, model, effort)
+    inputs = iter(["99", "0", "bogus", "2", SLOT_MODELS[4], "", "q"])
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+    for expected in [SLOT_MODELS[1], SLOT_MODELS[4], SLOT_MODELS[0], None]:
+        assert choose(SLOT_MODELS, pick_model=True) == expected
+    for opts in [{"model": SLOT_MODELS[1]}, {"effort": "low"}, {"pick_model": True}]:
+        with pytest.raises(ValueError, match="does not support"):
+            choose((), **opts)
+
+
+def test_native_exact_rows_use_only_the_paired_gateway():
+    selected, rows = terminal.terminal_picker(SLOT_MODELS, SLOT_MODELS[-1], SLOT_MODELS)
+    assert selected == "ccfleet-claude-sonnet-5-5-high"
+    assert set(rows) == {selected, "ccfleet-gemini-pro-orchestrator"}
+    for key, settings in rows.items():
+        assert settings["modelName"] == "gemini-api://" + key
+        assert terminal.selected_model(key, {}, SLOT_MODELS) == key.removeprefix("ccfleet-")
+    assert terminal.terminal_picker(SLOT_MODELS, SLOT_MODELS[0], SLOT_MODELS)[0] == SLOT_MODELS[0]
+    alias, rows = terminal.terminal_picker(SLOT_MODELS, SLOT_MODELS[0], ())
+    assert alias in rows and len(rows) == len(SLOT_MODELS)
+
+
+def test_native_picker_sends_effort_and_switch_without_replaying_a_prompt(tmp_path, monkeypatch):
+    session = terminal.Session(relay(), tmp_path, tmp_path, pump=False)
+    session.models = SLOT_MODELS
+    session.model_status = tmp_path / "slot.txt"
+    monkeypatch.setattr(terminal.secrets, "token_hex", lambda _: "a" * 32)
+    for _ in range(3):
+        session.feed({"turn": "a" * 32, "answer": "ok", "model": SLOT_MODELS[2]})
+    route = "/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse"
+    request = body("same question")
+    for level in ["HIGH", "HIGH", "LOW"]:
+        request["generationConfig"] = {"thinkingConfig": {"thinkingLevel": level}}
+        session.dispatch(route, request)
+    session.dispatch("/v1beta/models/ccfleet-claude-sonnet-5-5-high:streamGenerateContent", request)
+    for invalid in ["gemini-4-argon", "ccfleet-unknown"]:
+        with pytest.raises(terminal.ModelUnavailable):
+            session.dispatch(route.replace("gemini-4-neon", invalid), request)
+    hello, first, second, third = frames(session.relay.stdin)
+    assert hello["hello"]["model"] == first["model"] == SLOT_MODELS[0]
+    assert second["model"] == SLOT_MODELS[1] and third["model"] == SLOT_MODELS[4]
+    assert session.model_status.read_text().strip() == "Last slot reply · Gemini 4 Carbon · medium"
+
+
+def test_menu_enters_native_picker_with_review_and_no_claude_preferences(tmp_path, monkeypatch):
+    from ccfleet_agent import client_experience
+
+    cli = runpy.run_path(str(ROOT / "laptop/ccfleet"))
+    monkeypatch.setattr(sys, "platform", "darwin")
+    opened = []
+    monkeypatch.setitem(cli["experience_callbacks"].__globals__, "cmd_gemini",
+                        lambda args: opened.append(args) or 0)
+    output = []
+    assert client_experience.menu(cli["experience_callbacks"](), project=tmp_path, slot="personal",
+                                  options={"model": "opus"}, is_tty=True, input_fn=lambda _: "8",
+                                  output_fn=output.append) == 0
+    assert "Gemini native terminal" in output[0]
+    args, = opened
+    assert args.slot == "personal" and args.project == str(tmp_path)
+    assert args.review and args.pick_model and args.model is None
+
+
+@pytest.mark.parametrize("flags", [
+    ["--acp", "--model", "model-a"], ["--desktop", "--pick-model"],
+    ["--full-access", "--effort", "high"], ["--editor", "--list-models"],
+    ["--test", "go", "--model", "model-a"], ["--pick-model", "--effort", "low"],
+    ["--list-models", "--pair"],
+])
+def test_model_flags_do_not_change_other_modes(flags, monkeypatch):
+    cli = runpy.run_path(str(ROOT / "laptop/ccfleet"))
+    monkeypatch.setitem(cli["cmd_gemini"].__globals__, "load_config", lambda: pytest.fail("paired"))
+    assert cli["main"](["gemini", *flags]) == 2
+
+
+def test_native_catalog_is_read_only_and_does_not_require_a_tty(monkeypatch, capsys):
+    cli = runpy.run_path(str(ROOT / "laptop/ccfleet"))
+    scope = cli["cmd_gemini"].__globals__
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    device = {"device_id": "test", "slot_id": "slot", "server": "https://ccfleet.io",
+              "endpoint": "wss://ccfleet.io/api/cli/connect"}
+    monkeypatch.setitem(scope, "load_config", lambda: {"devices": {"test": device}, "active": "test"})
+    monkeypatch.setitem(scope, "ssh_transport_command", lambda *a, **k: ["transport"])
+    monkeypatch.setitem(scope, "prepare_agent", lambda *a, **k: pytest.fail("install"))
+    monkeypatch.setitem(scope, "slot_component", lambda *a: terminal)
+    monkeypatch.setattr(terminal, "slot_catalog", lambda cmd: SLOT_MODELS)
+    assert cli["main"](["gemini", "--list-models"]) == 0
+    assert capsys.readouterr().out.splitlines() == list(SLOT_MODELS)
+
+
+@pytest.mark.parametrize("failures", [1, 3])
+def test_only_retry_an_agent_that_exited_before_init(tmp_path, failures):
+    path = tmp_path / "attempt"
+    binary = tmp_path / "agy"
+    binary.write_text(f"""#!{sys.executable}
+from pathlib import Path
+import sys, json, select
+log = Path({str(path)!r})
+with log.open("a") as out:
+    print("launch", file=out)
+if len(log.read_text().splitlines()) <= {failures}:
+    if select.select([sys.stdin], [], [], 0.1)[0]:
+        with log.open("a") as out:
+            print("premature input", file=out)
+    sys.exit(1)
+print(json.dumps({{"event": "init", "conversation_id": {CHAT_ONE!r}}}), flush=True)
+for line in sys.stdin:
+    with log.open("a") as out:
+        print(json.loads(line)["message"]["content"], file=out)
+    print(json.dumps({{"event":"result","result":{{"status":"SUCCESS","response":"ok"}}}}), flush=True)
+""")
+    binary.chmod(0o700)
+    read_fd, write_fd = os.pipe()
+    with os.fdopen(read_fd, "rb") as source, os.fdopen(write_fd, "wb") as sink:
+        bridge = terminal.Bridge(source, io.BytesIO(), binary, lambda: True)
+        terminal.frame(sink, {"turn": "initial", "prompt": "once"})
+        if failures == 3:
+            with pytest.raises(ValueError, match="could not start"):
+                bridge._run_agents(tmp_path, os.environ)
+            assert path.read_text().splitlines() == ["launch"] * 3
+        else:
+            bridge.send = lambda _: terminal.frame(sink, {"bye": True})
+            timer = threading.Timer(12, lambda: terminal.frame(sink, {"bye": True}))
+            timer.start()
+            try:
+                bridge._run_agents(tmp_path, os.environ)
+            finally:
+                timer.cancel()
+            assert path.read_text().splitlines() == ["launch", "launch", "once"]

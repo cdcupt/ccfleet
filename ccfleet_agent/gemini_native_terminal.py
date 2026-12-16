@@ -100,6 +100,10 @@ HANDSHAKE_WAIT = 10.0
 CLOSE_WAIT = 1.0
 
 
+class ModelUnavailable(ValueError):
+    """The local picker includes a choice the paired account cannot serve."""
+
+
 class BusySlot(ValueError):
     """The paired Mac already has an active native conversation."""
 
@@ -392,6 +396,16 @@ def endpoint(dispatch: Any):
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
                 self.wfile.write(payload)
+            except ModelUnavailable as exc:
+                # Return a GenAI error so the stock picker can be used to recover.
+                error = json.dumps({"error": {"code": 400, "message": str(exc),
+                                              "status": "INVALID_ARGUMENT"}}).encode()
+                with contextlib.suppress(OSError):
+                    self.send_response(400)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(error)))
+                    self.end_headers()
+                    self.wfile.write(error)
             except BusySlot:
                 with contextlib.suppress(OSError):
                     self.send_error(409, "The paired Mac is busy. Finish its active conversation.")
@@ -484,7 +498,7 @@ class Session:
                  call_scopes: Optional[set] = None) -> None:
         self.relay = relay
         self.model_status: Optional[Path] = None
-        self.desktop_models: tuple = ()
+        self.models: tuple = ()
         self.project = project
         self.profile = profile
         self.send_lock = threading.Lock()
@@ -639,11 +653,10 @@ class Session:
     def dispatch(self, path: str, body: dict) -> tuple:
         route = ROUTE.fullmatch(path)
         require(route, "invalid model route")
-        model = route[1] if self.desktop_models else None
-        require(model is None or model in self.desktop_models, "choose a model offered by the slot")
         decls = declarations(body)
         if not decls:
             return sse({"text": AUX_TEXT})
+        model = selected_model(route[1], body, self.models) if self.models else None
         with self.main_lock:
             return self._turn(body, decls, model)
 
@@ -857,12 +870,114 @@ class Session:
             self.replays.pop(self.replay_order.pop(0), None)
 
 
+def list_models(command: list) -> None:
+    models = slot_catalog(command)
+    require(models, "the paired slot does not support model selection")
+    print("\n".join(models))
+
+
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
+def split_effort(model: str) -> tuple:
+    family, _, effort = model.rpartition("-")
+    return (family, effort) if family and effort in EFFORTS else (model, None)
+
+
+def choose_model(models: tuple, model: Optional[str] = None, effort: Optional[str] = None,
+                 pick_model: bool = False) -> Optional[str]:
+    """Resolve only IDs from this slot. The first variant is the family's default."""
+    if not models:
+        require(not (pick_model or model is not None or effort),
+                "the paired slot does not support model selection")
+        return "ccfleet-paired-slot"
+    if pick_model:
+        print("Models on your paired Mac")
+        for number, item in enumerate(models, 1):
+            print(f"  {number:2}. {item}")
+        while True:
+            try:
+                choice = input("Model number or ID (Enter for 1, q to cancel): ").strip()
+            except EOFError:
+                return None
+            if choice.lower() == "q":
+                return None
+            if not choice:
+                return models[0]
+            if choice in models:
+                return choice
+            for number, item in enumerate(models, 1):
+                if choice == str(number):
+                    return item
+            print("Choose a listed number or model ID.")
+    if model is None:
+        if effort is None:
+            return models[0]
+        model = split_effort(models[0])[0]
+    require(MODEL_ID.fullmatch(model), "invalid model ID. Run ccfleet gemini --list-models.")
+    if effort is None and model in models:
+        return model
+    family, suffix = split_effort(model)
+    require(suffix is None or suffix == effort, "the model ID and --effort disagree")
+    for item in models:
+        name, level = split_effort(item)
+        if name == family and (effort is None or level == effort):
+            return item
+    raise ValueError("model or effort unavailable. Run ccfleet gemini --list-models.")
+
+
+def terminal_picker(models: tuple, selected: str, local: tuple) -> tuple:
+    # Let agy own /effort on its built-in Gemini rows. Expose other slot IDs
+    # as exact gateway rows so they cannot trigger a local provider or planner.
+    custom = {}
+    initial = selected
+    if not models:
+        custom[selected] = {"modelName": "gemini-api://" + selected, "label": "CCFleet paired slot"}
+    for model in models:
+        if (model in local and model.startswith("gemini-")
+                and not model.startswith("gemini-pro-orchestrator")):
+            continue
+        alias = "ccfleet-" + model
+        custom[alias] = {"modelName": "gemini-api://" + alias, "label": "CCFleet " + model}
+        if model == selected:
+            initial = alias
+    return initial, custom
+
+
+@contextlib.contextmanager
+def terminal_connection(command: list, selecting: bool):
+    # A successful listModels query uses a standalone worker. Its lock can
+    # briefly outlive the query. Never retry once a session has started.
+    deadline = time.monotonic() + RECONNECT_WAIT
+    while True:
+        with child(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                   stderr=subprocess.DEVNULL, cwd="/", start_new_session=True) as relay:
+            try:
+                ready = handshake(relay.stdout)
+            except BusySlot:
+                if not selecting or time.monotonic() >= deadline:
+                    raise
+            else:
+                require(ready.get("ready") == "ccfleet-native-v1",
+                        "the paired slot does not offer the native terminal")
+                require(not selecting or ready.get("modelSelection") is True,
+                        "the paired Mac no longer supports model selection")
+                yield relay
+                return
+        time.sleep(0.5)
+
+
 def run(binary: Any, project: Any, command: list, profile: Optional[Path] = None,
-        *, review: bool = True) -> int:
+        *, review: bool = True, model: Optional[str] = None,
+        effort: Optional[str] = None, pick_model: bool = False) -> int:
     """Client role: stock interactive agy in the project, model turns on the slot."""
     binary = Path(binary).resolve(strict=True)
     project = Path(project).resolve(strict=True)
     require(sys.platform == "darwin" and project.is_dir(), "a macOS project directory is required")
+    models = slot_catalog(command)
+    selected = choose_model(models, model, effort, pick_model)
+    if selected is None:
+        return 0
     profile = Path(profile) if profile else native_profile()
     profile.mkdir(parents=True, mode=0o700, exist_ok=True)
     os.chmod(profile, 0o700)
@@ -875,20 +990,9 @@ def run(binary: Any, project: Any, command: list, profile: Optional[Path] = None
     merged = dict(current) if isinstance(current, dict) else {}
     if any(merged.get(k) != v for k, v in expected.items()):
         write_json(settings, {**merged, **expected})
-    with child(
-        command,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        cwd="/",
-        start_new_session=True,
-    ) as relay:
-        ready = receive(relay.stdout)
-        require(
-            ready.get("ready") == "ccfleet-native-v1",
-            "the paired slot does not offer the native terminal",
-        )
+    with terminal_connection(command, bool(models)) as relay:
         session = Session(relay, project, profile)
+        session.models = models
         lost = False
         try:
             with endpoint(session.dispatch) as (url, key), tempfile.TemporaryDirectory(
@@ -896,23 +1000,25 @@ def run(binary: Any, project: Any, command: list, profile: Optional[Path] = None
             ) as scratch:
                 env = client_environment(profile, Path(scratch), url, key)
                 session.model_status = Path(scratch) / "slot-model.txt"
-                session.model_status.write_text("Paired slot · awaiting first reply\n")
-                # agy's startup header identifies its local API route. The slot only
-                # reports the model that answered once a turn has completed.
-                alias = "ccfleet-paired-slot"
+                local = ()
+                if models:
+                    # The API-key picker on this Mac can differ from the signed-in slot.
+                    # A client without a local catalog can still use exact custom rows.
+                    with contextlib.suppress(ValueError):
+                        local = slot_models(binary, Path(scratch), env)
+                initial, custom = terminal_picker(models, selected, local)
+                label = f"Selected · {selected} · /model to switch" if models else (
+                    "Paired slot · awaiting first reply")
+                session.model_status.write_text(label + "\n")
                 ui_settings = {
-                    "customModelsConfig": {
-                        "customModels": {
-                            alias: {"modelName": "gemini-api://" + alias,
-                                    "label": "CCFleet paired slot"},
-                        },
-                    },
+                    "customModelsConfig": {"customModels": custom},
                     "statusLine": {
                         "type": "command", "stack_with_default": False,
                         "command": "/bin/cat " + shlex.quote(str(session.model_status)),
                     },
                 }
-                ui_command = [str(binary), "--settings", json.dumps(ui_settings), "--model", alias]
+                ui_command = [str(binary), "--settings", json.dumps(ui_settings),
+                              "--model", initial]
                 if review:
                     notice = "Local tool approval prompts enabled."
                 else:
@@ -950,14 +1056,13 @@ def desktop_picker_id(model: str) -> str:
     return "ccfleet-" + model if model.startswith("gemini-pro-orchestrator") else model
 
 
-def selected_desktop_model(model: str, body: dict, models: tuple) -> str:
+def selected_model(model: str, body: dict, models: tuple) -> str:
     # Stock Gemini rows put the family in the URL and effort in the GenAI body.
     # Custom gateway rows send their exact picker ID, without a separate effort.
     if model in models:
         return model
-    for candidate in models:
-        if desktop_picker_id(candidate) == model:
-            return candidate
+    if model.startswith("ccfleet-") and model[8:] in models:
+        return model[8:]
     config = body.get("generationConfig", {})
     thinking = config.get("thinkingConfig") if isinstance(config, dict) else None
     level = thinking.get("thinkingLevel") if isinstance(thinking, dict) else None
@@ -968,7 +1073,8 @@ def selected_desktop_model(model: str, body: dict, models: tuple) -> str:
         selected = f"{model}-{effort}"
         if selected in models:
             return selected
-    raise ValueError("choose a model offered by the slot")
+    raise ModelUnavailable("Please choose a model offered by the slot. Use /model to switch "
+                           "or run ccfleet gemini --list-models to see supported IDs.")
 
 
 def desktop_environment(profile: Path, scratch: Path, url: str, key: str, models: tuple) -> dict:
@@ -1033,7 +1139,7 @@ def handshake(stream: Any, stopped: Any = None, timeout: float = HANDSHAKE_WAIT)
         busy = b"The Antigravity slot is already in use."
         if size == len(busy) and filled(size) == busy:
             raise BusySlot("the paired Mac is already in use")
-        raise ValueError("the paired Mac refused the desktop session")
+        raise ValueError("the paired Mac refused the session")
     size = int.from_bytes(header, "big")
     require(0 < size <= LIMIT, "invalid frame size")
     data = json.loads(filled(size))
@@ -1078,15 +1184,15 @@ def validated_models(models: Any) -> tuple:
     return tuple(dict.fromkeys(models))
 
 
-def desktop_models(command: list) -> tuple:
+def slot_catalog(command: list) -> tuple:
     # Older workers ignore unknown hello fields. Negotiate before offering a choice.
     with child(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                cwd="/", start_new_session=True) as relay:
         ready = handshake(relay.stdout)
         require(ready.get("ready") == "ccfleet-native-v1", "the paired Mac refused the session")
         if ready.get("modelSelection") is not True:
-            print("Update the CCFleet slot service to enable desktop model selection.",
-                  file=sys.stderr)
+            print("Update the CCFleet slot service to enable model selection. "
+                  "Only the default is available.", file=sys.stderr)
             return ()
         frame(relay.stdin, {"listModels": True})
         catalog = handshake(relay.stdout, timeout=CATALOG_TIMEOUT + HANDSHAKE_WAIT)
@@ -1138,7 +1244,7 @@ class Desktop:
             terminate(relay)
             raise
         session = Session(relay, self.project, self.profile, call_scopes=self.call_scopes)
-        session.desktop_models = self.models
+        session.models = self.models
         return session
 
     def _reconnect(self) -> Session:
@@ -1254,7 +1360,7 @@ class Desktop:
             return sse({"text": AUX_TEXT})
         require(bool(key), "desktop request has no valid conversation identifier")
         if self.models:
-            model = selected_desktop_model(route[1], body, self.models)
+            model = selected_model(route[1], body, self.models)
             path = f"/v1beta/models/{model}:streamGenerateContent"
         if continuation:
             with self.binding:
@@ -1331,7 +1437,7 @@ def run_desktop(app: Any, command: list, profile: Optional[Path] = None) -> int:
         scratch = stack.enter_context(tempfile.TemporaryDirectory(
             prefix="ccfleet-desktop-client-", dir="/private/tmp"
         ))
-        desktop.models = desktop_models(command)
+        desktop.models = slot_catalog(command)
         env = desktop_environment(profile, Path(scratch), url, key,
                                   desktop.models or (LEGACY_DESKTOP_MODEL,))
         print(
@@ -1587,6 +1693,7 @@ class Bridge:
         # agy selects a model at startup. Model families can use different native
         # history stores, so give a fresh process this connection’s prior turns.
         message = None
+        failed_starts = 0
         while not self._stopped.is_set():
             argv = [str(self.binary), "--agent", AGENT, "--settings",
                     json.dumps(session_settings(self.tools), separators=(",", ":")),
@@ -1602,10 +1709,16 @@ class Bridge:
                        start_new_session=True) as proc:
                 self.proc = proc
                 closing = threading.Event()
-                reader = threading.Thread(target=self._agy, args=(closing,), daemon=True)
+                started = threading.Event()
+                reader = threading.Thread(target=self._agy, args=(closing, started), daemon=True)
                 reader.start()
                 try:
-                    message = self._transport(message)
+                    # agy can exit while creating a conversation database. Wait for
+                    # its init event before writing any prompt, including a switch.
+                    require(started.wait(30), "Antigravity did not initialize in time")
+                    if self.conversation:
+                        failed_starts = 0
+                        message = self._transport(message)
                 finally:
                     closing.set()
                     # Give the outgoing process a chance to finish its own writes.
@@ -1614,6 +1727,11 @@ class Bridge:
                             proc.stdin.close()
                             proc.wait(timeout=3)
             reader.join()
+            if not self.conversation:
+                failed_starts += 1
+                require(failed_starts < 3, "Antigravity could not start a conversation")
+                self._stopped.wait(0.5 * failed_starts)
+                continue
             if message is None:
                 return
             self.model = message["model"]
@@ -1788,7 +1906,7 @@ class Bridge:
             except (OSError, ValueError):
                 return
 
-    def _agy(self, closing: threading.Event) -> None:
+    def _agy(self, closing: threading.Event, started: threading.Event) -> None:
         proc = self.proc
         if proc is None or proc.stdout is None:
             return
@@ -1804,11 +1922,14 @@ class Bridge:
                     conversation = event.get("conversation_id")
                     if isinstance(conversation, str) and CONVERSATION.fullmatch(conversation):
                         self.conversation = conversation
+                        started.set()
                 elif event.get("event") == "result":
                     self._finish(event.get("result") or {})
         except (ValueError, OSError):
             pass
-        if not closing.is_set() and not self._stopped.is_set():
+        if not self.conversation:
+            started.set()
+        elif not closing.is_set() and not self._stopped.is_set():
             self.fail("the Antigravity process on the slot exited")
 
     def _finish(self, result: dict) -> None:
