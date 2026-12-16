@@ -325,7 +325,9 @@ def page(store, cfg, account, session, now, identifier="", error=None):
         + tr("Slot picker", "槽位选择器")
         + "</p><h1>"
         + tr("Dedicated slots", "专属槽位")
-        + f'</h1><p class="hm-lead">{lead}</p></div>'
+        + f'</h1><p class="hm-lead">{lead} <a href="/docs/guide#install">'
+        + tr("Install CC Fleet on your computer", "在电脑上安装 CC Fleet")
+        + '</a></p></div>'
         + add
         + "</header>"
     )

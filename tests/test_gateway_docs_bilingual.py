@@ -252,7 +252,9 @@ def test_gemini_subscription_guide_separates_pairing_from_the_t3_provider(langua
     title = '<section id="gemini-subscription">'
     source = GUIDE.read_text().split(title, 1)[1].split("</section>", 1)[0]
     page = Document(bilingual.project_html(source, language, TARGET))
-    assert "ccfleet update\nccfleet pair gemini" in page.pre_codes
+    assert "ccfleet pair gemini" in page.pre_codes
+    assert "ccfleet update" in page.codes
+    assert source.index("laptop/install.sh") < source.index("ccfleet update")
     assert any("laptop/install.sh | bash\n" in code for code in page.pre_codes)
     assert {"ccfleet", "gemini", "--acp", "ccfleet gemini"} <= set(page.codes)
     assert "Local ACP command" in page.text and "Supervised" in page.text

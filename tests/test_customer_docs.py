@@ -213,7 +213,11 @@ def test_the_connect_commands_the_pages_quote_are_ones_the_client_has():
     checked = []
     for block in page.pre_codes:
         for line in block.splitlines():
-            if line.startswith("ccfleet "):
+            if line == "ccfleet --version":
+                with pytest.raises(SystemExit) as version:
+                    parser.parse_args(["--version"])
+                assert version.value.code == 0
+            elif line.startswith("ccfleet "):
                 checked.append(parser.parse_args(shlex.split(line)[1:]))
     assert {"claude", "gateway", "start", "sessions", "update", "doctor", "launcher"} <= {
         command.command for command in checked

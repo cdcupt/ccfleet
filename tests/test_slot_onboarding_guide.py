@@ -20,6 +20,24 @@ def guide(language):
 
 
 @pytest.mark.parametrize("language", ["en", "zh"])
+def test_install_is_the_first_visible_recipe_and_matches_the_reference_guides(language):
+    first = ('curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/laptop/install.sh'
+             ' | bash\nexport PATH="$HOME/.local/bin:$PATH"\nccfleet --version')
+    html = guide(language)
+    page = Document(html)
+    assert page.pre_codes[:2] == [first, "ccfleet pair gemini"]
+    assert {"install", "t3-install"} <= page.ids
+    assert html.index('id="install"') < html.index('id="setup"')
+    assert "ccfleet gemini --review" in page.codes
+    parents = next(parents for tag, _, parents in Placement(html).elements if tag == "pre")
+    assert any(attrs.get("id") == "install" for _, attrs in parents)
+    assert all(tag != "details" for tag, _ in parents)
+    for name in ("guidebook", "public-gateway"):
+        source = (ROOT / f"docs/{name}.html").read_text()
+        assert first in Document(bilingual.project_html(source, language)).pre_codes
+
+
+@pytest.mark.parametrize("language", ["en", "zh"])
 def test_additional_slot_and_routing_instructions_are_visible_before_app_integrations(language):
     source = guide(language)
     parsed = Document(source)
@@ -50,6 +68,11 @@ def test_add_slot_and_pool_recipes_are_runnable_and_distinguish_discovery_from_s
     for block in parsed.pre_codes:
         for line in block.splitlines():
             if not line.startswith("ccfleet "):
+                continue
+            if line == "ccfleet --version":
+                with pytest.raises(SystemExit) as version:
+                    parser.parse_args(["--version"])
+                assert version.value.code == 0
                 continue
             args = parser.parse_args(shlex.split(line)[1:])
             if args.command == "gateway" and getattr(args, "slots", None) == ["slot-1234", "slot-5678"]:

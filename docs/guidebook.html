@@ -37,7 +37,17 @@ summary{cursor:pointer;padding-block:10px;font-weight:600}
 @media(max-width:640px){.wrap{padding:28px 16px 48px}.card{padding:22px 20px}.lead{font-size:17.5px}h1{font-size:34px}h2{font-size:24px}}
 </style>
 </head>
-<body><main class="wrap"><div class="card note" id="historical-guidebook"><strong>Historical hosted-terminal guidebook.</strong><p>The dated workflow below is retained for compatibility and operator reference; it is not the current primary native-local experience. Read <a href="local-relay.html">local Claude setup and migration</a>, <a href="../README.html">the current overview</a>, and <a href="index.html">the HTML library</a> first.</p></div>
+<body><main class="wrap">
+<section class="card" id="install">
+<h2>Install CC Fleet on your computer</h2>
+<p>For Claude Code, follow <a href="https://ccfleet.io/en/docs/guide#setup">the Claude installer and pairing steps</a>. That installer includes CC Fleet.</p>
+<p>For Gemini on a Mac, open Terminal on the computer where you work. With Python 3.9 or later installed, paste these three lines and press Return.</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/laptop/install.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
+ccfleet --version</code></pre>
+<p>A version number confirms installation. Follow the current guide to pair your Mac and start Gemini in <a href="https://ccfleet.io/en/docs/guide#install">English</a> or <a href="https://ccfleet.io/zh/docs/guide#install" lang="zh-Hans">中文</a>.</p>
+</section>
+<div class="card note" id="historical-guidebook"><strong>Historical hosted-terminal guidebook.</strong><p>The dated workflow below is retained for compatibility and operator reference; it is not the current primary native-local experience. Read <a href="local-relay.html">local Claude setup and migration</a>, <a href="../README.html">the current overview</a>, and <a href="index.html">the HTML library</a> first.</p></div>
 <div class="card note" id="fleet-hosting-update-20261012"><p><strong>Hosting update — October 12, 2026.</strong>
 The Fleet platform now runs on a dedicated DMIT VPS; slot execution remains on the
 existing slot machines. BWH names in the dated hosted-terminal instructions below

@@ -50,6 +50,7 @@ def test_one_saved_computer_is_shown_for_each_owned_slot(setup_context, language
                 "已保存的 API 连接密钥需在下方单独管理") in panel.text
     [guide] = page.find("details", data_slot_connect="devin")
     commands = [element.text for element in page.inside(guide, "code")]
+    assert commands[0].endswith("laptop/install.sh | bash -s -- --setup")
     assert "ccfleet gateway setup --slots alice-devin --provider devin" in commands
     assert not any("--slot alice-claude" in command for command in commands)
 

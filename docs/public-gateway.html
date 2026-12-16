@@ -58,18 +58,18 @@ color:var(--acc,#4932c5)}
 <section id="providers"><h2><span class="bi-inline"><span class="copy-en" lang="en">Choose your account service</span><span class="copy-zh" lang="zh-Hans">选择账号服务</span></span></h2><div class="bi"><div class="copy-en" lang="en"><p>Sign in to your own Claude account on your slot. Use a separate Fleet connection key on your computer. <a href="#keys">Connect Claude Code</a>.</p></div><div class="copy-zh" lang="zh-Hans"><p>在槽位上登录自己的 Claude 账号，电脑端使用独立的 Fleet 连接密钥。<a href="#keys">连接 Claude Code</a>。</p></div></div></section>
 <section id="gemini-subscription">
 <h2><span class="bi-inline"><span class="copy-en" lang="en">Use your Gemini subscription in T3 Code</span><span class="copy-zh" lang="zh-Hans">在 T3 Code 中使用 Gemini 订阅</span></span></h2>
-<details><summary><span class="bi-inline"><span class="copy-en" lang="en">First time using CCFleet on this Mac?</span><span class="copy-zh" lang="zh-Hans">这台 Mac 首次使用 CCFleet？</span></span></summary>
-<div class="bi"><div class="copy-en" lang="en"><p>Install the Fleet CLI and add its directory to this terminal’s search path. Then follow the pairing steps below.</p></div><div class="copy-zh" lang="zh-Hans"><p>先安装 Fleet CLI，并将其目录加入当前终端的命令搜索路径，再按下方步骤配对。</p></div></div>
+<h3><span class="bi-inline"><span class="copy-en" lang="en">Install CC Fleet on a new Mac</span><span class="copy-zh" lang="zh-Hans">在新 Mac 上安装 CC Fleet</span></span></h3>
+<div class="bi"><div class="copy-en" lang="en"><p>Open Terminal on the Mac where you work. With Python 3.9 or later installed, paste all three lines. A version number confirms installation.</p></div><div class="copy-zh" lang="zh-Hans"><p>在存放项目的 Mac 上打开终端，确认已安装 Python 3.9 或更高版本，再粘贴以下三行。看到版本号就表示安装成功。</p></div></div>
 <pre><code>curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/laptop/install.sh | bash
-export PATH="$HOME/.local/bin:$PATH"</code></pre></details>
+export PATH="$HOME/.local/bin:$PATH"
+ccfleet --version</code></pre>
 <div class="bi"><div class="copy-en" lang="en">
 <p><strong>Automated setup (available in CCFleet 0.2.37 or later).</strong> Run <code>ccfleet t3 setup</code> on the T3 server machine to configure <strong>CCFleet Gemini</strong> (still requires standard Gemini pairing). Run <code>ccfleet t3 setup --slot SLOT</code> to also install <strong>CCFleet Claude</strong> with a fixed HTTPS gateway slot and T3-managed resume.</p>
 <p>Open your project in T3 Code on your Mac. CCFleet connects T3 to Antigravity on your private Mac slot. Google sign-in stays on the slot, and Gemini uses that account’s subscription quota.</p>
 <ol>
 <li>In <a href="https://ccfleet.io/en/account/gemini#subscription">Gemini settings</a>, use your saved reusable code. If you haven’t created one, choose <strong>Create reusable setup code</strong> and save it now. The code is shown only once and can pair each Mac you trust.</li>
-<li>On each Mac, run the following commands and paste the code at the hidden prompt. Pair once, even if you already use Claude on that Mac.
-<pre><code>ccfleet update
-ccfleet pair gemini</code></pre></li>
+<li>For an existing installation, update with <code>ccfleet update</code>. Run this command once on each Mac, even if you already use Claude there. Paste your code at the hidden prompt.
+<pre><code>ccfleet pair gemini</code></pre></li>
 <li>In T3 Code’s <strong>local environment</strong>, open <strong>Settings → Providers → Add provider → Show more → Local ACP command</strong>. Name the provider <strong>CCFleet Gemini</strong>. Set the executable to <code>ccfleet</code>. Add two arguments on separate rows, first <code>gemini</code>, then <code>--acp</code>. If T3 cannot find the executable, enter the full path printed by <code>command -v ccfleet</code>.</li>
 <li>Open a new thread in your local project, choose <strong>CCFleet Gemini</strong> and set permissions to <strong>Supervised</strong>. With default project settings, T3 asks for approval before each edit and enabled test run. Requested file contents and test output travel to the slot and can reach Google as model context.</li>
 </ol>
@@ -89,9 +89,8 @@ ccfleet pair gemini</code></pre></li>
 <p>在本机 Mac 的 T3 Code 中打开项目。CCFleet 将 T3 连接到专属 Mac 槽位上的 Antigravity。Google 登录凭据保存在槽位上，Gemini 使用该账号的订阅额度。</p>
 <ol>
 <li>打开 <a href="https://ccfleet.io/zh/account/gemini#subscription">Gemini 设置</a>，使用已保存的配对码。如尚未创建，请点击<strong>创建可重复使用的配对码</strong>，并立即保存。配对码只显示一次，可在你信任的每台 Mac 上使用。</li>
-<li>在每台 Mac 上运行以下命令，按提示粘贴配对码。输入时不会显示字符。每台 Mac 只需为 Gemini 配对一次，已使用 Claude 的 Mac 也是如此。
-<pre><code>ccfleet update
-ccfleet pair gemini</code></pre></li>
+<li>若已安装旧版，先运行 <code>ccfleet update</code> 更新。在每台 Mac 上运行下面的命令，按提示粘贴配对码。输入时不会显示字符。每台 Mac 只需为 Gemini 配对一次，已使用 Claude 的 Mac 也是如此。
+<pre><code>ccfleet pair gemini</code></pre></li>
 <li>在 T3 Code 的<strong>本地环境</strong>中，打开 <strong>Settings → Providers → Add provider → Show more → Local ACP command</strong>。将服务商命名为 <strong>CCFleet Gemini</strong>，可执行文件填 <code>ccfleet</code>。分两行添加参数，第一行填 <code>gemini</code>，第二行填 <code>--acp</code>。如果 T3 找不到命令，则填写 <code>command -v ccfleet</code> 输出的完整路径。</li>
 <li>在本地项目中新建对话，选择 <strong>CCFleet Gemini</strong>，将权限设为 <strong>Supervised</strong>。使用默认项目设置时，修改文件或运行已启用的测试前，T3 都会请求批准。按需读取的文件内容和测试输出会传到槽位，也可能作为模型上下文发送给 Google。</li>
 </ol>

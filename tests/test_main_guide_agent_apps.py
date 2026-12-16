@@ -31,7 +31,7 @@ def test_main_guide_app_setup_is_visible_and_linked_from_its_intro(language, opt
     links = flow.inside(navigation, "a")
     targets = [bilingual.route_target(element.attrs["href"])[0] for element in links]
     assert targets == ["/docs/guide#" + anchor
-                       for anchor in ("setup", "add-slot", "model-connections", "t3-gemini", "agent-compatibility", "agent-apps", "local-work", "slot-care")]
+                       for anchor in ("install", "setup", "add-slot", "model-connections", "t3-gemini", "agent-compatibility", "agent-apps", "local-work", "slot-care")]
     assert all(target.split("#", 1)[1] in page.ids for target in targets)
     link = links[1]
     assert all(parent.tag != "details" for parent in link.parents)
@@ -123,8 +123,10 @@ def test_t3_subscription_recipe_matches_the_account_provider_steps(language):
     html = rendered(language)
     flow = Flow(html)
     section, = flow.find("section", id="t3-gemini")
-    assert "ccfleet update\nccfleet pair gemini" in Document(html).pre_codes
+    assert "ccfleet pair gemini" in [code.text for code in flow.inside(section, "pre")]
+    assert "ccfleet update" in section.text
     links = [bilingual.route_target(e.attrs["href"]) for e in flow.inside(section, "a")]
+    assert any(link and link[0] == "/docs/guide#install" for link in links)
     assert any(link and link[0] == "/account/gemini#subscription" for link in links)
     setup = bilingual.project_html(gemini_setup_ui.t3_setup(), language, "/account/gemini")
     for source in (section.text, normalized(Flow(setup).find("details")[0].text)):

@@ -43,6 +43,7 @@ from ccfleet_agent.model_usage import (
 from . import (
     claude_versions,
     cli_access,
+    client_setup,
     client_status,
     compatibility,
     devin_ui,
@@ -2822,8 +2823,8 @@ def page(store: Store, cfg: Config, account: Optional[Mapping[str, Any]],
                                   '选一个槽位，连接电脑，开始写代码。', inline=True)
         + ' <a href="/account" data-fleet-status="account">'
         + label('Refresh status', '刷新状态', inline=True)
-        + '</a></p></div><a class="btn quiet" href="/docs/guide">'
-        + label('Setup help', '设置帮助', inline=True) + '</a></div>'
+        + '</a></p></div><a class="btn quiet" href="/docs/guide#install">'
+        + label('Install CC Fleet', '安装 CC Fleet', inline=True) + '</a></div>'
         + _account_nav("/account", monthly=_monthly_management(store, cfg, account),
                        openrouter=openrouter_on, home_macs=_home_macs_nav(cfg, account)) + banner
         + _dedicated_entry(account, cfg, held)
@@ -4136,27 +4137,32 @@ def _slot_connect(slot: Mapping[str, Any], report: Mapping[str, Any], csrf: str,
         launch = ('ccfleet claude --transport gateway --slot ' + target
                   + (' --model claude-opus-5-5 --effort max' if provider == 'devin' else '')
                   + ' --new' + (' -- --safe-mode' if provider == 'devin' else ''))
-        pair = ('<details class="connect-first-time"><summary>'
-                + label('Using a different computer?' if connected else
+        pair = ('<details class="connect-first-time"' + ('' if connected else ' open')
+                + '><summary>'
+                + label('Install CC Fleet on another computer' if connected else
                         'First time on this computer?',
-                        '要使用另一台电脑？' if connected else '第一次在这台电脑上使用？',
+                        '在另一台电脑上安装 CC Fleet' if connected else '第一次在这台电脑上使用？',
                         inline=True)
                 + '</summary>' + bi(
-                    '<p>Connect this computer once, then return here. '
-                    'Already used Fleet on this computer? Skip this step.</p>',
-                    '<p>先连接这台电脑，再返回这里。已经在这台电脑上用过 Fleet？跳过此步。</p>')
+                    '<p>Choose <strong>Connect this computer</strong> to get the installer '
+                    'and a one-time pairing code. Follow the instructions there. '
+                    '<a href="/docs/guide#setup">Read the installation guide</a>.</p>',
+                    '<p>点击<strong>连接电脑</strong>，获取安装命令和一次性配对码，'
+                    '按页面提示完成设置。<a href="/docs/guide#setup">查看安装指南</a>。</p>')
                 + (_form('/account/slots/' + escape(str(authorizer['id'])) + '/cli', csrf,
                          'Connect this computer', cls='primary') if authorizer is not None else
                    _notice('To connect a different computer, first renew a Claude-ready slot.',
                            '如需连接另一台电脑，请先续费一个已登录 Claude 的槽位。'))
                 + '</details>')
+        first_step = (('Install CC Fleet on a new computer', '在新电脑上安装 CC Fleet',
+                       client_setup.CLAUDE_SETUP) if authorizer is not None else
+                      ('Update Fleet on a paired computer', '更新已配对电脑上的 Fleet',
+                       'ccfleet update'))
         steps = ''.join(
             '<li><div><b>' + label(en, zh, inline=True)
-            + '</b><div class="code-box" data-code-box><pre><code>' + escape(command)
-            + '</code></pre><button type="button" class="copy-cmd" data-copy-code hidden>'
-            + label('Copy', '复制', inline=True) + '</button></div></div></li>'
+            + '</b>' + client_setup.copy_pre(escape(command)) + '</div></li>'
             for en, zh, command in (
-                ('Update Fleet', '更新 Fleet', 'ccfleet update'),
+                first_step,
                 ('Save this connection', '保存这个连接', setup),
                 ('Start coding', '开始写代码', launch)))
         pilot = (bi(
@@ -4165,14 +4171,16 @@ def _slot_connect(slot: Mapping[str, Any], report: Mapping[str, Any], csrf: str,
             '<p class="connect-hint">Devin 试点使用 Claude Code 内置工具，'
             '本次会话不加载自定义插件和 MCP 工具。</p>') if provider == 'devin' else '')
         result.append(start + '<div class="connect-body">' + bi(
-            '<p>Open Terminal in your project folder. Run these commands in order.</p>',
-            '<p>在项目文件夹中打开终端，按顺序运行下面的命令。</p>')
+            '<p>Run these commands in Terminal on your computer. After a fresh install, '
+            'open a new terminal in your project folder before step 2.</p>',
+            '<p>在自己的电脑上打开终端，按顺序运行下面的命令。首次安装后，请在项目文件夹中'
+            '打开新终端，再继续第 2 步。</p>')
             + ('<div class="connect-returning">' + bi(
                 '<p>A computer connection is already saved for your Fleet account. '
-                'Use it to add this slot; no separate pairing is needed on that computer. '
+                'On that computer, skip installation and go to step 2. '
                 'The commands below select this one slot.</p>',
-                '<p>你的 Fleet 账号已有电脑连接。在已连接的电脑上添加这个槽位，'
-                '无需再次配对。下面的命令会固定使用这一个槽位。</p>')
+                '<p>你的 Fleet 账号已有电脑连接。在已连接的电脑上无需再次安装或配对，'
+                '直接从第 2 步开始。下面的命令会固定使用这一个槽位。</p>')
                + '</div>' if connected else '')
             + pair + '<ol class="connect-steps">' + steps + '</ol>' + bi(
                 '<p class="connect-hint">Keep the setup command: it saves the connection '
@@ -5687,12 +5695,7 @@ def cli_pairing_page(slot: Mapping[str, Any], token: str, viewer: Optional[Viewe
         + "</div>"
         + '<div class="card"><h2>'
         + label("1. Install or update Fleet", "1. 安装或更新 Fleet", inline=True)
-        + '</h2><div class="code-box" data-code-box><pre><code>'
-        "curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/"
-        "laptop/install.sh | bash -s -- --setup"
-        '</code></pre><button type="button" class="copy-cmd" data-copy-code hidden>'
-        + label("Copy", "复制", inline=True)
-        + "</button></div>"
+        + '</h2>' + client_setup.copy_pre(client_setup.CLAUDE_SETUP)
         + _notice(
             (
                 "The same command sets up a new computer or updates "

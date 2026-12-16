@@ -260,6 +260,7 @@ def test_subscription_account_labels_follow_pairing_state(private):
             assert all(word in rendered for word in words)
             prefix = "/zh" if lang == "zh" else ""
             assert f'href="{prefix}/account/gemini#subscription"' in rendered
+            assert f'href="{prefix}/docs/guide#install"' in rendered
 
     # Claude enrollment alone must not count as a Gemini pairing.
     store.register_cli_device(store.request_cli_pairing("mac-private", "operator", now=NOW),
@@ -317,13 +318,21 @@ def test_manage_reusable_subscription_code_via_web(private, monkeypatch):
                                    ("zh", "可能作为模型上下文发送给 Google", "新配对码只显示一次")):
         html = bilingual.project_html(setup(), lang, "/account/gemini")
         assert html.index(disclosure) < html.index(once) < html.index('value="create"')
+        assert html.index("laptop/install.sh | bash") < html.index("ccfleet --version") < html.index("ccfleet update") < html.index("ccfleet pair gemini")
+        assert 'export PATH="$HOME/.local/bin:$PATH"' in html
     assert post("create").status == 409
     assert post("create", trust="1", enrollment_id="").status == 409
+    one_time = ui.act(store, cfg, owner, "session", "workspace", {"csrf": csrf, "trust": "1"}, NOW)
+    assert one_time.status == 200
+    assert one_time.body.index("/docs/guide#install") < one_time.body.index("ccfleet pair gemini")
+    assert "<code>ccfleet gemini</code>" not in one_time.body
     created = post("create", trust="1")
     code = issued(created)
     for lang, text in (("en", "password manager"), ("zh", "密码管理器")):
         receipt = bilingual.project_html(created.body, lang, "/account/gemini/workspace")
         assert text in receipt and "ccfleet pair gemini" in receipt
+        assert receipt.index("/docs/guide#install") < receipt.index("ccfleet pair gemini")
+        assert "ccfleet update" not in receipt
         assert "agy1-" + code in receipt and 'id="copy-status"' in receipt
     assert post("create", trust="1").status == 409
     body = setup()

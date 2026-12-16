@@ -15,14 +15,15 @@ from collections.abc import Mapping
 from html import escape
 from typing import Any, Callable, Optional
 
-from . import agent_guide, pricing, statuspage
+from . import agent_guide, client_setup, pricing, statuspage
 from .bilingual import bi, label
+from .client_setup import copy_pre as _copy_pre
 from .config import Config
 from .render import _quota_panel
 from .usersite import NAV, Viewer, _shell, public_usage_panel
 
 #: When these pages last changed in substance. Change it with the words.
-DOCS_UPDATED = "2026-12-01"
+DOCS_UPDATED = "2026-12-16"
 
 DOCS_CSS = """
 /* A docs page's title block. */
@@ -1261,17 +1262,6 @@ def _version_choices() -> str:
     )
 
 
-def _copy_pre(code_html: str) -> str:
-    """Wrap a runnable command block with an optional, zero-JS-safe copy button."""
-    return (
-        '<div class="code-box" data-code-box><pre><code>'
-        + code_html
-        + '</code></pre><button type="button" class="copy-cmd" data-copy-code hidden>'
-        + label("Copy", "复制", inline=True)
-        + "</button></div>"
-    )
-
-
 def _prompt_example(commands: str, prompt_en: str, prompt_zh: str) -> str:
     """Localize sample prompt prose while keeping one shared command example."""
     code = escape(commands, quote=False).replace(
@@ -1679,7 +1669,8 @@ def _additional_slot_setup() -> str:
 
 
 def _guide_navigation(*, personal_mac: bool = False) -> str:
-    links = (("setup", "First computer", "首次连接电脑"),
+    links = (("install", "Install CC Fleet", "安装 CC Fleet"),
+             ("setup", "Claude setup", "配置 Claude"),
              ("add-slot", "Add another slot", "添加另一个槽位"),
              ("model-connections", "Sticky & priority", "会话保持与优先级"),
              ("t3-gemini", "Gemini in T3 Code", "在 T3 Code 中使用 Gemini"),
@@ -1689,7 +1680,7 @@ def _guide_navigation(*, personal_mac: bool = False) -> str:
              ("slot-care", "Slot care", "管理槽位"))
 
     if personal_mac:
-        links = (("personal-mac", "Add your own Mac", "添加自己的 Mac"), *links)
+        links = (links[0], ("personal-mac", "Add your own Mac", "添加自己的 Mac"), *links[1:])
 
     def navigation(title: str, language: int) -> str:
         return ('<nav class="guide-jumps" aria-label="' + escape(title, quote=True) + '">'
@@ -1876,6 +1867,43 @@ def _agent_app_guide() -> str:
     )
 
 
+def _first_install() -> str:
+    # Keep existing links to the former T3-only installation disclosure working.
+    return (
+        '<section class="card" id="install"><h2 id="t3-install">'
+        + label("Install CC Fleet on your computer", "在自己的电脑上安装 CC Fleet", inline=True)
+        + '</h2>'
+        + bi(
+            '<p><strong>Claude Code</strong> users can go straight to '
+            '<a href="#setup">install and connect Claude</a>. That installer includes '
+            'CC Fleet. For <strong>Gemini</strong> or just the command line, start here.</p>',
+            '<p>使用 <strong>Claude Code</strong>？直接前往<a href="#setup">安装并连接 Claude</a>，'
+            '这一步会一并安装 CC Fleet。使用 <strong>Gemini</strong> 或只安装命令行客户端，'
+            '请按下面的步骤操作。</p>',
+        )
+        + client_setup.mac_install()
+        + bi(
+            '<h3>Connect Gemini on macOS</h3><p>Installation alone does not grant slot access. '
+            'If your private Mac slot supports Gemini, open '
+            '<a href="/account/gemini#subscription">Gemini settings</a> and get a setup code. '
+            'Run the next command and paste the code when prompted. The input stays hidden.</p>',
+            '<h3>在 macOS 上连接 Gemini</h3><p>安装客户端不会自动开通槽位。如果你的专属 Mac '
+            '槽位支持 Gemini，请到 <a href="/account/gemini#subscription">Gemini 设置</a>'
+            '获取配对码。运行下面的命令，等终端提示时再粘贴配对码，输入时不会显示字符。</p>',
+        )
+        + _copy_pre("ccfleet pair gemini")
+        + bi(
+            '<p>After pairing, open Terminal in your project folder and run '
+            '<code>ccfleet gemini --review</code> to review local tool calls. '
+            'You can also <a href="#t3-gemini">set up T3 Code</a>.</p>',
+            '<p>配对完成后，在项目文件夹中打开终端，运行 <code>ccfleet gemini --review</code>，'
+            '逐次确认本地工具调用。'
+            '也可以<a href="#t3-gemini">配置 T3 Code</a>。</p>',
+        )
+        + '</section>'
+    )
+
+
 def _personal_mac_guide() -> str:
     from .home_mac_ui import APPLE_TOOLS_GUIDE
 
@@ -1948,6 +1976,7 @@ def guide(
         )
         + _guide_navigation(personal_mac=personal_mac)
         + "</div>"
+        + _first_install()
         + (_personal_mac_guide() + bi("<h2>Set up a hosted slot</h2>", "<h2>设置托管槽位</h2>")
            if personal_mac else "")
         + '<ol class="steps">'
@@ -2060,18 +2089,31 @@ def guide(
             "<h3>在电脑上安装</h3><p>使用 Anthropic 或已配对的 Fleet 客户端时，在普通终端"
             "运行下面的命令。已有配对和本地 Claude "
             "安装会保留；尚未安装 Claude 时，会从固定的官方地址安装原版客户端。只有终端要求"
-            '输入配对码时，才点击槽位上的 <span class="btnlabel">连接这台电脑</span>，输入'
+            '输入配对码时，才点击槽位上的 <span class="btnlabel">连接电脑</span>，输入'
             "新生成的配对码。同一台电脑只需配对一次；有效的已有配对可用于授权你持有的其他槽位。</p>",
         )
         + "</li></ol>"
         + '<div class="card" id="setup">'
-        + bi("<h2>First computer: install, connect, then start</h2>",
-             "<h2>首次连接电脑：安装、连接，然后开始</h2>")
-        + _copy_pre(
-            "curl -fsSL https://raw.githubusercontent.com/cdcupt/ccfleet/main/la"
-            "ptop/install.sh | bash -s -- --setup\n\ncd ~/code/my-project\nccfleet claude "
-            "--check\nccfleet claude"
+        + bi(
+            '<h2>Install CC Fleet and connect Claude</h2><p>Open Terminal on your computer. '
+            'Run this installer with Python 3.9 or later available. If asked for a pairing '
+            'code, open <a href="/account">Your slots</a> and select '
+            '<strong>Use Claude on my computer</strong>, then '
+            '<strong>Connect this computer</strong> on your signed-in Claude slot.</p>',
+            '<h2>安装 CC Fleet 并连接 Claude</h2><p>在自己的电脑上打开终端，确保已安装 '
+            'Python 3.9 或更高版本，再运行下方命令。若终端提示输入配对码，请打开'
+            '<a href="/account">我的槽位</a>，在已登录 Claude 的槽位上选择'
+            '<strong>在电脑上使用 Claude</strong>，然后选择<strong>连接电脑</strong>。</p>',
         )
+        + _copy_pre(client_setup.CLAUDE_SETUP)
+        + bi(
+            '<p>After setup, open a new terminal in your project folder. Check that a '
+            'version appears and the slot is ready before starting Claude.</p>',
+            '<p>安装完成后，在项目文件夹里打开新终端。确认能看到版本号且槽位已就绪，'
+            '再启动 Claude。</p>',
+        )
+        + _copy_pre("ccfleet --version\nccfleet claude --check")
+        + _copy_pre("ccfleet claude")
         + bi(
             "<p>Open a new terminal after installation if the command is not found. Setup "
             "preserves pairing, configuration and slot sign-in, verifies its digest-pinned "
