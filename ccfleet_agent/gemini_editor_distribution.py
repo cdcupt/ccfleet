@@ -49,6 +49,22 @@ def _url(version, arch):
     return f"{GOOGLE}/agy-acp-server-{version}-darwin-{arch}.zip"
 
 
+def _bundled_cli(entry, version, arch):
+    directory, suffix = ("arm", "arm64") if arch == "arm64" else ("x64", "x64")
+    archive = entry.get("archive")
+    return (
+        _version(version) >= (1, 5, 29)
+        and entry.get("cmd") == "./antigravity"
+        and entry.get("args") == ["acp", "--process-per-session"]
+        and isinstance(archive, str)
+        and re.fullmatch(
+            r"https://storage\.googleapis\.com/antigravity-public/antigravity-cli/"
+            + re.escape(version) + rf"-[0-9]{{1,24}}/darwin-{directory}/cli_mac_{suffix}\.tar\.gz",
+            archive,
+        ) is not None
+    )
+
+
 def _latest(stage, arch):
     path = stage / "manifest.json"
     gemini_distribution._fetch(REGISTRY, path, 32 * 1024, 10)
@@ -65,8 +81,14 @@ def _latest(stage, arch):
     except (KeyError, TypeError):
         raise ValueError("incomplete Antigravity registry entry") from None
     digest = entry.get("sha256") if isinstance(entry, dict) else None
-    if (not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
-            or entry.get("archive") != _url(version, arch) or entry.get("cmd") != "./" + BINARY
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("unrecognized Antigravity editor build")
+    # The registry also advertises the bundled CLI. Its ACP front end does not
+    # supply the standalone editor's model catalog or use its two-file layout.
+    # Never download that archive or pass registry arguments to the sandbox.
+    if _bundled_cli(entry, version, arch):
+        return BASELINE, PLATFORMS[arch][1]
+    if (entry.get("archive") != _url(version, arch) or entry.get("cmd") != "./" + BINARY
             or entry.get("args") not in ([], None)
             or version == BASELINE and digest != PLATFORMS[arch][1]):
         raise ValueError("unrecognized Antigravity editor build")
