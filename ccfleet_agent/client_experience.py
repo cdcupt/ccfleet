@@ -1257,15 +1257,20 @@ def menu(
     if not (sys.stdin.isatty() if is_tty is None else is_tty):
         raise ExperienceError("the menu needs a terminal; use ccfleet claude or ccfleet doctor")
     workspace_option = "\n7. Open CCFleet Workspace in Ghostty" if "workspace" in callbacks else ""
+    gemini_option = ("\n8. Gemini native terminal (choose a model, review local tools)"
+                     if "gemini" in callbacks else "")
     output_fn(
         "CC Fleet: local Claude uses this computer's files and your selected model route.\n"
         "1. New local conversation\n2. Continue this folder's last conversation\n"
         "3. Native local resume picker\n4. Remote terminal (slot files)\n"
         "5. This project's new-session preferences\n6. Diagnose connection"
-        + workspace_option + "\n0. Quit"
+        + workspace_option + gemini_option + "\n0. Quit"
     )
     try:
-        choice = input_fn("Choose [1-7, 0]: " if workspace_option else "Choose [1-6, 0]: ").strip()
+        last = 8 if gemini_option else 7 if workspace_option else 6
+        choice = input_fn(f"Choose [1-{last}, 0]: ").strip()
+        if choice == "8" and gemini_option:
+            return callbacks["gemini"](project, slot)
         if choice == "7" and workspace_option:
             return callbacks["workspace"]()
         if choice == "0":
