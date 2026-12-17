@@ -208,7 +208,7 @@ def test_acp_rejects_workspace_switch_via_wrapped_blocks_attachments_or_model(na
             reply = host.recv(
                 host.send("session/prompt", {"sessionId": sid, "prompt": blocks, **metadata})
             )
-            assert "error" in reply and host.bridge.session.workspace.path == owner.project
+            assert "error" in reply and host.session.workspace.path == owner.project
         assert "result" in host.recv(host.send("session/close", {"sessionId": sid}))
     finally:
         host.close()
@@ -246,15 +246,15 @@ assert get()=={"type":"close"}
         sid = host.open()
         for arg in [str(owner.fleet_home), "alias", "settings", "../outside"]:
             assert "error" in host.recv(host.prompt(sid, "/workspace " + arg))
-            assert host.bridge.session.workspace.path == host.project
+            assert host.session.workspace.path == host.project
         pending = host.prompt(sid, "slow")
         assert started.wait(4)
         assert "error" in host.recv(host.prompt(sid, "/workspace second"))
-        assert host.bridge.session.workspace.path == host.project
+        assert host.session.workspace.path == host.project
         complete.set()
         assert host.recv(pending)["result"]["stopReason"] == "end_turn"
         assert "result" in host.recv(host.prompt(sid, "/workspace second"))
-        assert host.bridge.session.workspace.path == owner.project / "second"
+        assert host.session.workspace.path == owner.project / "second"
         assert "result" in host.recv(host.send("session/close", {"sessionId": sid}))
     finally:
         complete.set()

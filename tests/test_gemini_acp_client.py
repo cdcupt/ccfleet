@@ -100,6 +100,12 @@ class Harness:
         self.history = []
         self.seq = 0
 
+    @property
+    def session(self):
+        sessions = self.bridge.sessions
+        assert len(sessions) <= 1
+        return next(iter(sessions.values()), None)
+
     def send(self, method, params=None, *, notify=False):
         msg = {"jsonrpc": "2.0", "method": method, "params": params or {}}
         if not notify:
@@ -130,7 +136,11 @@ class Harness:
         s = self.recv(self.send("session/new", {
             "cwd": str(self.project), "mcpServers": [{"name": "ignored", "command": "/unused"}],
         }))
-        return s["result"]["sessionId"]
+        sid = s["result"]["sessionId"]
+        menu = self.get()["params"]
+        assert menu["sessionId"] == sid
+        assert menu["update"]["sessionUpdate"] == "available_commands_update"
+        return sid
 
     def prompt(self, sid, text):
         return self.send("session/prompt", {"sessionId": sid, "prompt": [
@@ -149,14 +159,14 @@ def host(tmp_path):
 
 def test_discovery_real_framing_models_and_normal_turns(host):
     sid = host.open()
-    assert host.recv(host.send("session/new", {"cwd": str(host.project)}))["error"]
+    assert host.recv(host.send("initialize", {"protocolVersion": 1}))["error"]
     assert host.recv(host.send("session/load", {"sessionId": sid}))["error"]["code"] == -32601
     info = host.recv(host.send("session/set_config_option", {
         "sessionId": sid, "configId": "model", "value": "gemini-test-high"}))
     assert info["result"]["configOptions"][0]["currentValue"] == "gemini-test-high"
     for m in ("not-a-model", "gemini-declined"):
         assert "error" in host.recv(host.send("session/set_model", {"sessionId": sid, "modelId": m}))
-    assert host.bridge.session.current == "gemini-test-high"
+    assert host.session.current == "gemini-test-high"
     assert "error" in host.recv(host.prompt("wrong", "private"))
     for message in ("one", "two"):
         assert host.recv(host.prompt(sid, message))["result"] == {"stopReason": "end_turn"}
@@ -274,7 +284,7 @@ put({"type":"end","reason":"end_turn","turn":2})
 assert get() == {"type":"close"}
 """)
     sid = host.open()
-    process = host.bridge.session.process
+    process = host.session.process
     first = host.prompt(sid, "edit this file")
     while True:
         msg = host.get()
@@ -286,7 +296,7 @@ assert get() == {"type":"close"}
     host.bridge.handle({"jsonrpc": "2.0", "id": msg["id"], "result": {
         "outcome": {"outcome": "selected", "optionId": "allow"}}})
     assert host.recv(host.prompt(sid, "show me the preview"))["result"] == {"stopReason": "end_turn"}
-    assert host.bridge.session.process is process and process.poll() is None
+    assert host.session.process is process and process.poll() is None
     assert not (host.project / "draft.txt").exists()
     texts = [m["params"]["update"]["content"]["text"] for m in host.history
              if m.get("method") == "session/update"
@@ -315,7 +325,7 @@ elif end == "wrong-turn":
         pass
     host.send("session/cancel", {"sessionId": sid}, notify=True)
     assert host.recv(first)["result"] == {"stopReason": "cancelled"}
-    assert host.bridge.session is None
+    assert host.session is None
     assert "error" in host.recv(host.prompt(sid, "follow-up"))
     frames = [json.loads(line) for line in host.log.read_text().splitlines()]
     assert [f["text"] for f in frames if f["type"] == "prompt"] == ["start"]
@@ -402,14 +412,14 @@ assert get() == {"type":"cancel","turn":1}
 time.sleep(30)
 """)
     sid = host.open()
-    proc = host.bridge.session.process
+    proc = host.session.process
     first = host.prompt(sid, "start")
     while host.get().get("method") != "session/update":
         pass
     host.send("session/cancel", {"sessionId": sid}, notify=True)
     assert host.recv(host.send("session/close", {"sessionId": sid}))["result"] == {}
     assert host.recv(first)["result"] == {"stopReason": "cancelled"}
-    assert proc.poll() is not None and host.bridge.session is None
+    assert proc.poll() is not None and host.session is None
 
 
 def test_parse_errors_and_shutdown_without_initialize():
@@ -455,7 +465,7 @@ def test_help_and_model_text_commands_stay_out_of_generation(host):
     sid = host.open()
     for text in ("/help", "/model", "/model 2", "/model invalid-model"):
         assert host.recv(host.prompt(sid, text))["result"]["stopReason"] == "end_turn"
-    assert host.bridge.session.current == "gemini-test-high"
+    assert host.session.current == "gemini-test-high"
     frames = [json.loads(line) for line in host.log.read_text().splitlines()]
     assert frames == [{"type": "open", "version": 1}, {"type": "set_model", "model": "gemini-test-high"}]
     updates = [m["params"]["update"] for m in host.history if m.get("method") == "session/update"]
@@ -473,8 +483,8 @@ def test_dead_transport_while_waiting_for_approval(host):
     os.kill(int(host.pid.read_text()), signal.SIGKILL)
     assert "error" in host.recv(rid)
     assert host.note.read_bytes() == before
-    assert host.bridge.session.id == sid and host.bridge.session.process is None
-    assert not host.bridge.pending and not host.bridge.session.approved
+    assert host.session.id == sid and host.session.process is None
+    assert not host.bridge.pending and not host.session.approved
 
 
 def test_sigterm_reaps_the_separate_ssh_process_group(tmp_path):
@@ -580,7 +590,7 @@ def test_busy_discovery_retries_only_before_open_and_default_is_not_a_model(host
         "sessionId": sid, "configId": "model", "value": "default",
     }))["result"]["configOptions"][0]["currentValue"] == "gemini-test-low"
     assert host.recv(host.send("session/set_model", {"sessionId": sid, "modelId": "default"}))["result"] == {}
-    assert "default" not in host.bridge.session.models
+    assert "default" not in host.session.models
     assert host.recv(host.prompt(sid, "sent once"))["result"]["stopReason"] == "end_turn"
     assert [json.loads(s)["type"] for s in host.log.read_text().splitlines()] == ["open", "open", "prompt"]
 
@@ -603,7 +613,7 @@ def test_busy_exhaustion_and_nonretryable_open_errors(host, monkeypatch, message
     for pid in pids:
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)
-    assert host.bridge.session is None
+    assert host.session is None
 
 
 def test_disconnecting_editor_ends_busy_backoff(host, monkeypatch):
@@ -617,9 +627,10 @@ def test_disconnecting_editor_ends_busy_backoff(host, monkeypatch):
     while not attempts.exists() and time.monotonic() < until:
         time.sleep(.01)
     assert attempts.exists()
+    worker = host.session.worker
     host.close()
     assert len(attempts.read_text().splitlines()) == 1
-    assert not host.bridge.worker.is_alive()
+    assert not worker.is_alive()
 
 
 def assert_t3_auth_state(error, requires_auth):
@@ -659,7 +670,7 @@ def test_open_reports_only_complete_allowlisted_transport_status(host, stderr, e
     assert expected in message and "private-ssh-detail" not in message
     if b"403" in stderr:
         assert "--replace" not in message
-    assert host.bridge.session is None
+    assert host.session is None
 
 
 @pytest.mark.parametrize(("reason", "expected"), [
@@ -682,7 +693,7 @@ def test_open_slot_diagnostics_stay_pre_prompt_private_and_nonretryable(host, re
     assert expected in reply["error"]["message"]
     assert "private-key" not in reply["error"]["message"]
     assert len(attempts.read_text().splitlines()) == 1
-    assert host.bridge.session is None
+    assert host.session is None
 
 
 @pytest.mark.parametrize(("response", "expected"), [
@@ -713,10 +724,10 @@ def test_reported_session_expiry_survives_a_closed_ssh_write_pipe(host):
     replacement = f"put({{'type': 'error', 'message': {acp.SLOT_SESSION_TIMEOUT!r}}});sys.exit(2)"
     host.bridge.command[4] = SLOT.partition("while True:\n    req=get()")[0] + replacement
     sid = host.open()
-    host.bridge.session.process.wait(timeout=5)
+    host.session.process.wait(timeout=5)
     res = host.recv(host.prompt(sid, "must not be retried"))
     assert "slot reported that this Gemini session timed out" in res["error"]["message"]
-    assert host.bridge.session.id == sid and host.bridge.session.process is None
+    assert host.session.id == sid and host.session.process is None
     assert [json.loads(line)["type"] for line in host.log.read_text().splitlines()] == ["open"]
 
 
@@ -760,14 +771,14 @@ put({"type":"end","turn":turn["turn"],"reason":"end_turn"})
 assert get()=={"type":"close"}
 """)
     sid = host.open()
-    session = host.bridge.session
+    session = host.session
     host.recv(host.send("session/set_model", {"sessionId": sid, "modelId": "gemini-high"}))
     first = session.process
     interrupted = host.recv(host.prompt(sid, "perform side effects once"))
     assert "will not resend" in interrupted["error"]["message"]
     assert_t3_auth_state(interrupted["error"], False)
     assert first.poll() is not None and session.process is None
-    assert host.bridge.session is session
+    assert host.session is session
     assert host.recv(host.prompt(sid, "show me the result"))["result"] == {"stopReason": "end_turn"}
     assert session.current == "gemini-high" and session.id == sid
     host.recv(host.send("session/close", {"sessionId": sid}))
@@ -814,10 +825,10 @@ print("ccfleet: broker refused the WebSocket connection (HTTP 401)",file=sys.std
     sid = host.open()
     assert "error" in host.recv(host.prompt(sid, "cut wire"))
     res = host.recv(host.prompt(sid, "new one"))
-    assert "503" in res["error"]["message"] and host.bridge.session.process is None
+    assert "503" in res["error"]["message"] and host.session.process is None
     assert_t3_auth_state(res["error"], False)
     res = host.recv(host.prompt(sid, "new two"))
-    assert "401" in res["error"]["message"] and host.bridge.session is None
+    assert "401" in res["error"]["message"] and host.session is None
     assert_t3_auth_state(res["error"], True)
     assert "error" in host.recv(host.prompt(sid, "/reconnect"))
     wire = [json.loads(line) for line in host.log.read_text().splitlines()]
@@ -837,7 +848,7 @@ def test_resume_requires_confirmation_from_the_same_slot_context(host, incorrect
     host.recv(host.prompt(sid, "old"))
     result = host.recv(host.prompt(sid, "must not be sent on wrong context"))
     assert result["error"]["message"] == acp.BAD_READY
-    assert host.bridge.session is None
+    assert host.session is None
     assert [json.loads(s)["type"] for s in host.log.read_text().splitlines()].count("prompt") == 1
 
 
@@ -866,7 +877,7 @@ put({"type":"end","turn":turn["turn"],"reason":"end_turn"})
 assert get()=={"type":"close"}
 """)
     sid = host.open()
-    first_process = host.bridge.session.process
+    first_process = host.session.process
     assert host.recv(host.prompt(sid, "earlier turn"))["result"]["stopReason"] == "end_turn"
     first_process.wait(timeout=5)
     assert host.recv(host.prompt(sid, "first message after idle"))["result"]["stopReason"] == "end_turn"
@@ -885,13 +896,13 @@ put({"type":"text","text":"waiting"})
 assert get()=={"type":"close"}
 """)
     sid = host.open()
-    session = host.bridge.session
+    session = host.session
     turn = host.prompt(sid, "active")
     while host.get().get("method") != "session/update":
         pass
     assert host.recv(host.send("session/close", {"sessionId": sid}))["result"] == {}
     assert host.recv(turn)["result"]["stopReason"] == "cancelled"
-    assert host.bridge.session is None and session.resume_token is None
+    assert host.session is None and session.resume_token is None
     assert "error" in host.recv(host.prompt(sid, "late message"))
     wire = [json.loads(line) for line in host.log.read_text().splitlines()]
     assert [m["type"] for m in wire] == ["open", "enableResume", "prompt", "close"]
@@ -907,7 +918,7 @@ def test_invalid_progress_frame_invalidates_context(host, frame):
     sid = host.open()
     result = host.recv(host.prompt(sid, "one"))
     assert "error" in result and "private" not in repr(result.get("error", {}).get("data", ""))
-    assert host.bridge.session is None and "error" in host.recv(host.prompt(sid, "two"))
+    assert host.session is None and "error" in host.recv(host.prompt(sid, "two"))
 
 
 def test_unanswered_approval_cannot_cross_a_resume_boundary(host):
@@ -932,9 +943,9 @@ assert get()=={"type":"close"}
         approval = host.get()
         if approval.get("method") == "session/request_permission":
             break
-    os.kill(host.bridge.session.process.pid, signal.SIGKILL)
+    os.kill(host.session.process.pid, signal.SIGKILL)
     assert "will not resend" in host.recv(first)["error"]["message"]
-    assert not host.bridge.pending and not host.bridge.session.seen
+    assert not host.bridge.pending and not host.session.seen
     host.bridge.handle({"jsonrpc":"2.0", "id":approval["id"], "result":{
         "outcome":{"outcome":"selected","optionId":"allow"},
     }})
@@ -945,11 +956,11 @@ assert get()=={"type":"close"}
 def test_close_of_detached_session_never_reopens_original_context(host):
     reconnecting_peer(host, "ready(); get()")
     sid = host.open()
-    original = host.bridge.session
+    original = host.session
     host.recv(host.prompt(sid, "drop"))
     assert original.resume_token is not None and original.process is None
     assert host.recv(host.send("session/close", {"sessionId": sid}))["result"] == {}
-    assert original.resume_token is None and host.bridge.session is None
+    assert original.resume_token is None and host.session is None
     assert host.recv(host.prompt(sid, "try again"))["error"]["code"] == -32602
     assert not any(json.loads(line)["type"] == "resume" for line in host.log.read_text().splitlines())
 
@@ -962,7 +973,7 @@ assert get()=={"type":"close"}
     sid = host.open()
     for prompt in ("/help", "/model", "/reconnect"):
         assert host.recv(host.prompt(sid, prompt))["result"]["stopReason"] == "end_turn"
-    assert host.bridge.session.resume_token is None
+    assert host.session.resume_token is None
     host.recv(host.send("session/close", {"sessionId": sid}))
     assert [json.loads(line)["type"] for line in host.log.read_text().splitlines()] == ["open", "close"]
 
@@ -975,7 +986,7 @@ put({"type":"end","turn":followup["turn"],"reason":"end_turn"})
 assert get()=={"type":"close"}
 """)
     sid = host.open()
-    session = host.bridge.session
+    session = host.session
     retired, settle = threading.Event(), threading.Event()
     detach = session.detach
 
@@ -994,7 +1005,7 @@ assert get()=={"type":"close"}
         settle.set()
     assert host.recv(first)["result"] == {"stopReason": "cancelled"}
     assert any(acp.TURN_LOST in str(msg) for msg in host.history)
-    assert host.bridge.session is session
+    assert host.session is session
     assert host.recv(host.prompt(sid, "show the outcome"))["result"] == {"stopReason": "end_turn"}
     host.recv(host.send("session/close", {"sessionId": sid}))
     wire = [json.loads(line) for line in host.log.read_text().splitlines()]
@@ -1017,7 +1028,7 @@ put({"type":"end","turn":turn["turn"],"reason":"end_turn"})
 assert get()=={"type":"close"}
 """)
     sid = host.open()
-    session = host.bridge.session
+    session = host.session
     assert "error" in host.recv(host.prompt(sid, "interrupted original"))
     in_flight = host.prompt(sid, "do not send this instruction")
     for _ in range(200):
@@ -1027,7 +1038,7 @@ assert get()=={"type":"close"}
     assert awaiting.exists()
     host.send("session/cancel", {"sessionId": sid}, notify=True)
     assert host.recv(in_flight)["result"] == {"stopReason": "cancelled"}
-    assert host.bridge.session is session and session.process is None
+    assert host.session is session and session.process is None
     assert host.recv(host.prompt(sid, "revised instruction"))["result"] == {"stopReason": "end_turn"}
     host.recv(host.send("session/close", {"sessionId": sid}))
     wire = [json.loads(line) for line in host.log.read_text().splitlines()]
@@ -1054,14 +1065,14 @@ put({"type":"end","turn":followup["turn"],"reason":"end_turn"})
 assert get() == {"type":"close"}
 """)
     sid = host.open()
-    original = host.bridge.session
+    original = host.session
     first = host.prompt(sid, "edit once")
     while host.get().get("method") != "session/update":
         pass
     host.send("session/cancel", {"sessionId": sid}, notify=True)
     assert host.recv(first)["result"] == {"stopReason": "cancelled"}
     assert any(acp.TURN_LOST in str(msg) for msg in host.history)
-    assert host.bridge.session is original and original.channel is None
+    assert host.session is original and original.channel is None
     assert host.recv(host.prompt(sid, "check the result"))["result"] == {"stopReason": "end_turn"}
     host.recv(host.send("session/close", {"sessionId": sid}))
     frames = [json.loads(line) for line in host.log.read_text().splitlines()]
@@ -1070,7 +1081,7 @@ assert get() == {"type":"close"}
 
 def test_large_unicode_edit_preview_survives_t3_text_block_limit(host):
     sid = host.open()
-    session = host.bridge.session
+    session = host.session
     proposed = ("line with 🎵 and reviewable text\n" * 2700) + "LAST LINE"
     preview = acp.edit_preview("engine.js", "", proposed, editor.terminal_text)
     assert len(preview.encode("utf-16-le")) // 2 > 65536
