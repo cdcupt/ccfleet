@@ -1,0 +1,110 @@
+# CC Fleet for Windows 0.1.0
+
+Use native Windows Claude Code in a local project through an existing Fleet HTTPS gateway. The portable Python app also supports Fleet OpenRouter and a text-only ACP provider for explicitly enabled, separately billed Gemini and GPT API models. Windows runs the client. A private Antigravity subscription still runs on a paired Mac.
+
+## Get the portable app
+
+Use Windows 11 x64, Python 3.9 or later with the Python launcher and Windows OpenSSH with signature verification. Native Claude Code is required for Claude and OpenRouter. The client recognizes the default user install and the npm package under the current user's roaming profile. There is no installer, administrator prompt, PATH edit or automatic update.
+
+Get the three assets from [the Windows release](https://github.com/cdcupt/ccfleet/releases/tag/windows-v0.1.0). Fetch the verifier from this repository at the same version. Use a new folder. The first verification trusts the repository's HTTPS distribution of the verifier and its pinned public key.
+
+```powershell
+$folder = Join-Path $HOME 'CCFleet-Windows-0.1.0'
+if (Test-Path $folder) { throw 'Choose an empty folder for this version.' }
+New-Item -ItemType Directory -Path $folder -ErrorAction Stop | Out-Null
+$source = 'https://github.com/cdcupt/ccfleet/releases/download/windows-v0.1.0'
+foreach ($file in 'ccfleet-windows-0.1.0.pyz', 'SHA256SUMS', 'SHA256SUMS.sig') {
+    Invoke-WebRequest -UseBasicParsing "$source/$file" -OutFile (Join-Path $folder $file) -ErrorAction Stop
+}
+$verify = 'https://raw.githubusercontent.com/cdcupt/ccfleet/windows-v0.1.0/windows/verify.py'
+Invoke-WebRequest -UseBasicParsing $verify -OutFile (Join-Path $folder 'verify.py') -ErrorAction Stop
+py -3 -I "$folder\verify.py"
+if ($LASTEXITCODE -ne 0) { throw 'Stop. Signature verification failed.' }
+function ccfleet { py -3 -I "$HOME\CCFleet-Windows-0.1.0\ccfleet-windows-0.1.0.pyz" @args }
+ccfleet --version
+ccfleet doctor --online
+```
+
+This PowerShell function lasts for the current terminal. Reuse the function line in future sessions. For another folder, adjust the function path. Keep the previous verified folder when upgrading. To roll back, point the function at the earlier verified application. Windows has its own release line. The signed Linux and Mac update channel stays separate.
+
+## Use Windows projects
+
+In [Your slots](https://ccfleet.io/account), choose a Fleet gateway connection for your own slots. Run `ccfleet setup` in an interactive Windows terminal. Supply the Fleet connection key at the hidden prompt. Keep pairing codes and provider credentials out of this prompt. Setup checks the route and saves the validated connection using Windows current-user DPAPI under `%LOCALAPPDATA%\CCFleet\Windows`. The two provider profiles are separate. Setup replaces the matching local profile. Removing or replacing a local profile does not revoke a key on the service.
+
+```powershell
+ccfleet status
+ccfleet list --remote
+ccfleet use slot-1234
+ccfleet use pool
+ccfleet claude --check
+ccfleet start --project "$HOME\Projects\example"
+ccfleet claude --permission-mode plan
+ccfleet claude --continue
+ccfleet sessions
+ccfleet claude --bare --print 'Summarize the supplied text.'
+```
+
+Use an ID from `list`. It shows the gateway selection. Add `--slot ID` to pin one command. `start` opens Claude directly. Session selection, tool approvals, history, local skills and project trust belong to native Claude. `--bare --print` disables tools and session persistence. Settings and routing apply only to the child. A loopback relay checks a per-launch random token and forwards Messages requests to the fixed HTTPS endpoint. The child does not receive the Fleet key. Prompts and tool results can include project content and travel through Fleet to the selected provider. Choose trusted projects.
+
+For OpenRouter, use `ccfleet setup --openrouter` with a separate Fleet OpenRouter connection, then `ccfleet openrouter --check` or `ccfleet openrouter-images --check`. Launch with `--model vendor/model`. Usage may incur balance charges. Existing integrations can provide the matching `CCFLEET_GATEWAY_TOKEN` or `CCFLEET_OPENROUTER_TOKEN` through a trusted process environment instead of saving it. Keep keys out of command arguments, source control and logs.
+
+## T3 and Gemini
+
+**API chat on Windows** uses an explicit API model grant on the gateway. Check `ccfleet status` for `api_models`. In T3's local ACP provider, set the command to the absolute Python executable and pass the following as distinct arguments. Replace the example path and choose an offered model. Configure the same Windows account that ran setup.
+
+```text
+-I
+C:\Users\Example\CCFleet-Windows-0.1.0\ccfleet-windows-0.1.0.pyz
+acp
+--model
+fleet-gemini
+```
+
+`fleet-gpt` is also supported when offered. This route may incur API charges. It accepts plain text, keeps two independent conversation histories in memory and rejects automatic model changes. It has no file, skill, shell, image or MCP access. `/workspace` and `/access` are local status commands. Cancellation stops waiting locally. An already submitted request can still incur charges.
+
+**Private Mac subscription** uses an existing trusted SSH alias and the paired Mac's signed client. The target must already have a verified host key and noninteractive SSH access. Use a Mac you control. No host is selected automatically. For a terminal session, use this command.
+
+```powershell
+ccfleet host work-mac --cwd /Users/example/Projects/demo -- gemini --editor
+```
+
+For T3, use the same first two arguments as above, followed by the following arguments individually. The mapping accepts only the specified Windows folder for new sessions. The **actual working copy is on the Mac**. Review and approve changes there. No files are copied or synchronized. Per-session commands, including `/workspace`, follow that host's own grants.
+
+```text
+host
+work-mac
+--cwd
+/Users/example/Projects/demo
+--map-local
+C:\Projects\demo
+--
+gemini
+--acp
+```
+
+The Mac route retains that client's model controls, project skills, approvals, slot capacity and execution limits. Native Antigravity desktop windows, Ghostty, OS trust, pairing and full-access grants remain on their originating host. The Windows client does not emulate a Mac slot.
+
+## Other command families
+
+| Workflow | How to run it |
+|---|---|
+| Local Claude, interactive sessions, continuation, plan mode, print, slot choice and API models | Native Windows gateway |
+| Fleet OpenRouter text and image input | Native Windows gateway with the matching Fleet connection |
+| Pairing, SSH bridge, remote terminal, named remote sessions, inventory search and account-specific setup | Use the installed signed client in WSL or on a trusted host |
+| Snapshots, live folders, background jobs, MCP, preferences, diagnostics and app launchers | Use the signed client on the machine that owns the project, history and tools |
+| Windows host acting as a Fleet worker, Windows-native Mac sandbox or Finder launcher | Unavailable in this client release |
+
+For an existing Linux distribution with the [signed terminal client](https://github.com/cdcupt/ccfleet#quick-start) at `~/.local/bin/ccfleet`, use `ccfleet wsl --distro Ubuntu --cwd /home/example/project -- claude`. For host-owned sessions, try `ccfleet host work-mac -- list`. These commands delegate to the installed client with its own configuration. Keep Linux work in the [WSL filesystem](https://learn.microsoft.com/windows/wsl/filesystems). Neither command installs or pairs a service. Host commands and arguments can appear in process listings. Use interactive prompts for sensitive input.
+
+## Build and test
+
+From the source root, run the following with a fresh output folder. Only the application modules are packaged. The fixture endpoints and diagnostics stay outside the release.
+
+```powershell
+py -3 -I windows\test_windows.py
+py -3 -I windows\build.py dist
+py -3 -I windows\test_acp.py dist\ccfleet-windows-0.1.0.pyz
+py -3 -I windows\local_messages.py
+```
+
+The last smoke test requires an installed Windows Claude Code. It uses only synthetic test strings, an isolated temporary profile, disabled tools and loopback fixtures. It does not measure provider availability or billing.

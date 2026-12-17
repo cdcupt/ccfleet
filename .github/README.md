@@ -28,6 +28,8 @@ original Claude Code on your computer (local files, tools, history)
 
 ## Quick Start
 
+**Windows 11** users can follow the [Windows client guide](../windows/README.md) for native Claude Code, OpenRouter, API chat in T3 and remote project options. The Windows package has a separate release and signature. The instructions below use a POSIX shell.
+
 1. Sign in at [ccfleet.io/account](https://ccfleet.io/account), claim or purchase an available slot, and complete **Sign in to Claude** on that slot with your own account.
 2. Install and configure the signed local CLI:
    ```bash
