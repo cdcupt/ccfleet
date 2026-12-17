@@ -1,0 +1,31 @@
+name: Windows release verification
+
+on:
+  pull_request:
+    paths:
+      - windows/releases/**
+      - windows/check_release.py
+      - .github/workflows/windows-release.yml
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  signature:
+    if: github.event_name == 'pull_request' || startsWith(github.event.release.tag_name, 'windows-v')
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Verify signed checksums, build and tamper rejection
+        run: python -I windows/check_release.py
+      - name: Download and test the published assets anonymously
+        if: github.event_name == 'release'
+        run: python -I windows/check_release.py --published

@@ -108,3 +108,5 @@ py -3 -I windows\local_messages.py
 ```
 
 The last smoke test requires an installed Windows Claude Code. It uses only synthetic test strings, an isolated temporary profile, disabled tools and loopback fixtures. It does not measure provider availability or billing.
+
+The [release check](check_release.py) rebuilds the exact application, verifies the release signature, tests ACP stdio, and rejects both modified bytes and substituted checksums. Run `py -3 -I windows\check_release.py --published` from the corresponding tagged source to compare all three public downloads. The check uses a temporary folder and does not start a model session.
