@@ -101,3 +101,20 @@ jobs:
           exit $fail
       - name: the launchd plist must parse
         run: python3 -c "import plistlib,pathlib;plistlib.loads(pathlib.Path('laptop/com.ccfleet.agent.plist').read_text().replace('__HOME__','/Users/x').encode());print('ok   laptop/com.ccfleet.agent.plist')"
+
+  windows:
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -I windows/test_windows.py
+      - run: python -I windows/build.py dist
+      - run: python -I windows/test_acp.py dist/ccfleet-windows-0.1.0.pyz
+      - run: python -I dist/ccfleet-windows-0.1.0.pyz --version
