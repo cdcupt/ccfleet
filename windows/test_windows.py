@@ -112,6 +112,28 @@ class Windows(unittest.TestCase):
         with patch.object(cli, "fetch", return_value=status()), self.assertRaises(cli.Error):
             cli.run(["acp", "--model", "fleet-gpt"])
 
+    def test_named_api_checks_require_an_explicit_grant(self):
+        with patch.object(cli, "fetch", return_value=status()):
+            with self.assertRaises(cli.Error):
+                cli.run(["claude", "--check", "--model", "fleet-gpt"])
+            self.assertEqual(cli.run(["claude", "--check", "--model", "fleet-gemini"]), 0)
+
+    def test_missing_optional_headers_stay_absent(self):
+        with cli.relay(DUMMY, "slot-demo", False, False) as (address, token), \
+                patch.object(cli, "connection") as connect:
+            upstream = connect.return_value
+            response = upstream.getresponse.return_value
+            response.status = 200
+            response.getheader.side_effect = lambda name, default=None: default
+            response.read1.return_value = b""
+            with contextlib.closing(http.client.HTTPConnection(address[7:], timeout=4)) as c:
+                c.request("POST", "/v1/messages", b"{}", {"x-api-key": token})
+                self.assertEqual(c.getresponse().status, 200)
+            headers = upstream.request.call_args.args[3]
+            self.assertEqual(headers["X-CCFleet-Slot"], "slot-demo")
+            for name in ("Anthropic-Beta", "Anthropic-Version", "Accept"):
+                self.assertNotIn(name, headers)
+
     def test_slot_preference(self):
         with patch.object(cli, "fetch", return_value=status()):
             self.assertEqual(cli.run(["use", "slot-demo"]), 0)

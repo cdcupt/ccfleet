@@ -310,7 +310,7 @@ class Messages(BaseHTTPRequestHandler):
                    "Content-Type": "application/json", "Accept-Encoding": "identity"}
         for name in ("Anthropic-Version", "Anthropic-Beta", "Accept", "User-Agent"):
             value = self.headers.get(name, "")
-            if value.isascii() and value.isprintable() and len(value) <= 4096:
+            if value and value.isascii() and value.isprintable() and len(value) <= 4096:
                 headers[name] = value
         if self.server.slot:
             headers["X-CCFleet-Slot"] = self.server.slot
@@ -399,8 +399,6 @@ def native(args, info, base, token):
             ]}
         models = info["models"]
     else:
-        check(model not in EXTRAS or model in info["api_models"],
-              "The selected gateway does not offer this API model.")
         models = ["opus", *info["api_models"]] if info["api_models"] else []
     if models:
         options["modelPicker"] = {"replaceBuiltInOptions": True,
@@ -662,8 +660,11 @@ def run(argv):
         info = catalog(key, getattr(args, "model", ""), action == "openrouter-images")
     else:
         info = gateway(key, slot)
+    if not router and getattr(args, "model", None) in EXTRAS:
+        check(args.model in info["api_models"],
+              "The selected gateway does not offer this API model.")
     if action == "acp":
-        check(info["ready"] and args.model in info["api_models"],
+        check(info["ready"],
               "API model unavailable. Check the explicit Fleet API model grant.")
         from fleet_acp import Adapter
 
