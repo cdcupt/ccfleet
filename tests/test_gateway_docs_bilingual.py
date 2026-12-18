@@ -297,15 +297,18 @@ def test_guidebook_links_to_verified_windows_setup_and_mac_diagnostics(language)
                 assert any(link.endswith(path) for link in linked.links)
     install, = [code for code in page.pre_codes if "SHA256SUMS.sig" in code]
     assert install.startswith(". {\n") and install.endswith("\n}")
-    assert "/releases/download/windows-v0.1.0" in install
-    assert "/windows-v0.1.0/windows/verify.py" in install
+    assert "/releases/download/windows-v0.2.0" in install
+    assert "/windows-v0.2.0/windows/verify.py" in install
     assert install.index(r'py -3 -I "$folder\verify.py"') < install.index("$LASTEXITCODE")
     assert install.index("Signature verification failed") < install.index("function ccfleet")
     assert install.index("function ccfleet") < install.index("ccfleet doctor --online")
-    app = r"C:\Users\Example\CCFleet-Windows-0.1.0\ccfleet-windows-0.1.0.pyz"
+    app = r"C:\Users\Example\CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz"
     assert f"-I\n{app}\nacp\n--model\nfleet-gemini" in page.pre_codes
     assert (f"-I\n{app}\nhost\nwork-mac\n--cwd\n/Users/example/Projects/demo\n"
             "--map-local\nC:\\Projects\\demo\n--\ngemini\n--acp") in page.pre_codes
+    assert f"-I\n{app}\ngemini\n--acp" in page.pre_codes
+    assert page.pre_codes.index(f"-I\n{app}\ngemini\n--acp") < page.pre_codes.index(
+        f"-I\n{app}\nacp\n--model\nfleet-gemini")
     assert "/workspace\n/workspace ~/Projects/demo\n/access\n/skills" in page.pre_codes
     for term in ("0.2.53", "skills/ai-commit/SKILL.md", "ccfleet gemini --editor",
                  "This folder is unavailable for full access", "Denied by user", "agy"):
@@ -321,20 +324,26 @@ def test_windows_install_and_pairing_prompt_match_in_both_guides(language):
     page = Document(bilingual.project_html(GUIDE.read_text(), language, TARGET))
     assert {"windows-install", "windows-pairing"} <= book.ids
     assert {"windows-pairing", "windows-claude"} <= page.ids
-    assert book.pre_codes.index("ccfleet host work-mac -- pair gemini") < next(
+    assert book.pre_codes.index("ccfleet pair gemini") < next(
         i for i, code in enumerate(book.pre_codes) if "laptop/install.sh" in code
     )
     for doc in (book, page):
         assert r'Test-Path "$env:SystemRoot\System32\OpenSSH\ssh-keygen.exe"' in doc.pre_codes[0]
-        assert "ccfleet host work-mac -- pair gemini" in doc.pre_codes
+        assert "ccfleet pair gemini" in doc.pre_codes
         assert "Paste your Gemini setup code (hidden):" in doc.text
         assert "public_http" in doc.text and "ccfleet setup" in doc.codes
         assert "10 " in doc.text
         assert "agy1-" not in doc.text
         assert not any("--code " in block for block in doc.pre_codes)
-    for block in book.pre_codes[:4]:
+        assert "ccfleet host work-mac -- pair gemini" not in doc.pre_codes
+        assert "/workspace\n/access\n/skills\n/model" in doc.pre_codes
+        assert "ccfleet pair gemini --replace" in doc.codes
+        assert any(block.endswith("\ngemini\n--acp") and "host" not in block
+                   for block in doc.pre_codes)
+    for block in book.pre_codes[:8]:
         assert block in page.pre_codes
     setup, = [block for block in book.pre_codes if "SHA256SUMS.sig" in block]
     resume, = [block for block in book.pre_codes if block.startswith("function ccfleet")]
+    setup = setup.replace("\n    ", "\n")
     assert resume in setup
     assert setup.index("Signature verification failed") < setup.index(resume)
