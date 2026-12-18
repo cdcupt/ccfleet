@@ -313,3 +313,28 @@ def test_guidebook_links_to_verified_windows_setup_and_mac_diagnostics(language)
     for term in (("API charges", "No files are synchronized", "workspace trust")
                  if language == "en" else ("单独计费", "不会自动同步", "工作区信任")):
         assert term in page.text
+
+
+@pytest.mark.parametrize("language", ["en", "zh"])
+def test_windows_install_and_pairing_prompt_match_in_both_guides(language):
+    book = Document(GUIDE.with_name("guidebook.html").read_text())
+    page = Document(bilingual.project_html(GUIDE.read_text(), language, TARGET))
+    assert {"windows-install", "windows-pairing"} <= book.ids
+    assert {"windows-pairing", "windows-claude"} <= page.ids
+    assert book.pre_codes.index("ccfleet host work-mac -- pair gemini") < next(
+        i for i, code in enumerate(book.pre_codes) if "laptop/install.sh" in code
+    )
+    for doc in (book, page):
+        assert r'Test-Path "$env:SystemRoot\System32\OpenSSH\ssh-keygen.exe"' in doc.pre_codes[0]
+        assert "ccfleet host work-mac -- pair gemini" in doc.pre_codes
+        assert "Paste your Gemini setup code (hidden):" in doc.text
+        assert "public_http" in doc.text and "ccfleet setup" in doc.codes
+        assert "10 " in doc.text
+        assert "agy1-" not in doc.text
+        assert not any("--code " in block for block in doc.pre_codes)
+    for block in book.pre_codes[:4]:
+        assert block in page.pre_codes
+    setup, = [block for block in book.pre_codes if "SHA256SUMS.sig" in block]
+    resume, = [block for block in book.pre_codes if block.startswith("function ccfleet")]
+    assert resume in setup
+    assert setup.index("Signature verification failed") < setup.index(resume)
