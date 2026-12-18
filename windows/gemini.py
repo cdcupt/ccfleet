@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 from gemini_link import Link, Problem, decode, pair, proxy, require, start
@@ -32,11 +33,14 @@ LIMIT = 1024 * 1024
 
 
 class Session:
-    def __init__(self, cli, cwd, output, confirm):
+    def __init__(self, cli, cwd, output, confirm, progress=None):
         self.cli = cli
         self.id = secrets.token_hex(16)
         self.project = None if cwd == str(Path.home()) else Project(cwd)
         self.output, self.confirm = output, confirm
+        self.progress = progress
+        self.active_tools = {}
+        self.activity = deque(maxlen=32)
         self.link = None
         self.busy = False
         self.closed = threading.Event()
@@ -126,6 +130,8 @@ class Session:
                 ("skills", "List project skills"),
                 ("access", "Check Windows project capabilities"),
                 ("model", "List or change model"),
+                ("activity", "Show recent local operations from the last model turn"),
+                ("files", "Count visible files and folders locally, without a model request"),
             )
         ]
         if self.project:
@@ -148,7 +154,28 @@ class Session:
                 self.select(parts[1].strip())
             self.say("Current: " + self.model + "\nAvailable: " + ", ".join(self.models))
         elif project is None:
-            self.say("Open a specific project folder on Windows to enable project tools.")
+            self.say(
+                "No project is open. In T3, start a thread in a specific Windows folder. "
+                "In PowerShell, use /exit, change to the project and run ccfleet gemini."
+            )
+        elif first == "/activity":
+            self.say(
+                "Last model turn · up to 32 local operations\n\n"
+                + ("\n".join("    " + row for row in self.activity) or "No local operations.")
+            )
+        elif first == "/files":
+            path = parts[1].strip() if len(parts) > 1 else "."
+            try:
+                entries, limited = project.scan(path)
+            except (Problem, OSError):
+                self.say("Choose a readable project-relative folder, for example /files src.")
+                return None
+            folders = sum(item.endswith("/") for item in entries)
+            self.say(
+                f"Visible project entries (non-recursive) · Files {len(entries) - folders} · "
+                f"Folders {folders}."
+                + (" Partial count. Scan limit reached." if limited else "")
+            )
         elif first == "/workspace":
             self.say(f"Windows project: {project.root}\nOpen a new thread to change folders.")
         elif first == "/access":
@@ -191,6 +218,7 @@ class Session:
         text = self.prepare(text)
         if text is None:
             return "end_turn"
+        self.activity.clear()
         msg = {"type": "prompt", "text": text}
         if self.shell:
             msg["projectShell"] = True
@@ -201,39 +229,23 @@ class Session:
                 self.number += 1
                 self.turn = msg["turn"] = self.number
             self.link.send(msg)
-        request_id = secrets.token_hex(16)
-        self.output(
-            self,
-            "tool_call",
-            toolCallId=request_id,
-            title=f"Waiting for {self.model}",
-            kind="other",
-            status="in_progress",
-        )
-        status = "failed"
+        # ACP has its own turn lifecycle. Only actual operations are tool calls.
         try:
-            result = self.receive(request_id)
-            if result == "end_turn":
-                status = "completed"
-            return result
+            if self.progress:
+                self.progress(f"Waiting for {self.model}")
+            return self.receive()
         finally:
             for pending in self.edits.values():
                 self.finish(pending, False, "Edit was not written.")
             self.edits.clear()
-            self.finish(
-                request_id,
-                status == "completed",
-                "Cancelled" if self.stopped() else "",
-                title=f"Gemini request · {self.model}",
-            )
+            self.active_tools.clear()
             self.project.pending.clear()
             with self.lock:
                 self.turn = None
 
-    def receive(self, request_id):
+    def receive(self):
         seen = set()
         started = last = time.monotonic()
-        streamed = False
         while not self.closed.is_set():
             msg = self.link.get()
             event = msg.get("type")
@@ -242,14 +254,8 @@ class Session:
                     require(type(msg.get("turn")) is int and msg["turn"] == self.turn)
                 if event == "progress":
                     now = time.monotonic()
-                    if now - last >= 3:
-                        self.output(
-                            self,
-                            "tool_call_update",
-                            toolCallId=request_id,
-                            status="in_progress",
-                            title=f"Gemini active · {int(now - started)}s elapsed",
-                        )
+                    if self.progress and now - last >= 3:
+                        self.progress(f"Gemini active · {int(now - started)}s elapsed")
                         last = now
                     continue
                 if self.stopped():
@@ -262,15 +268,6 @@ class Session:
                 )
             if event == "text":
                 require(isinstance(msg.get("text"), str))
-                if not streamed:
-                    self.output(
-                        self,
-                        "tool_call_update",
-                        toolCallId=request_id,
-                        title="Receiving Gemini response",
-                        status="in_progress",
-                    )
-                    streamed = True
                 self.say(msg["text"])
                 continue
             ident = msg.get("id")
@@ -292,7 +289,24 @@ class Session:
             self.link.send(response)
         return "cancelled"
 
+    def start_tool(self, **tool):
+        self.current_tool = secrets.token_hex(16)
+        tool["toolCallId"] = self.current_tool
+        # Keep the operation identity, never the edit diff or file contents.
+        self.active_tools[self.current_tool] = {
+            k: tool[k] for k in ("kind", "title", "rawInput") if k in tool
+        }
+        self.output(self, "tool_call", **tool)
+        return tool
+
     def finish(self, ident, ok, text="", **extra):
+        operation = self.active_tools.pop(ident)
+        command = operation.get("rawInput", {}).get("command")
+        label = "PowerShell: " + command if command else operation["title"]
+        detail = text.partition("\n")[0] or ("Completed" if ok else "Failed")
+        self.activity.append(label + " · " + detail)
+        if command:
+            operation["title"] = label
         if text:
             extra["content"] = [{"type": "content", "content": {"type": "text", "text": text}}]
         self.output(
@@ -300,6 +314,7 @@ class Session:
             "tool_call_update",
             toolCallId=ident,
             status="completed" if ok else "failed",
+            **operation,
             **extra,
         )
 
@@ -309,12 +324,8 @@ class Session:
         self.current_tool = None
         self.declined = False
         if op in ("list", "read") and isinstance(path, str) and len(path) < 1024:
-            self.current_tool = secrets.token_hex(16)
             title = ("List " if op == "list" else "Read ") + display(path)
-            self.output(
-                self,
-                "tool_call",
-                toolCallId=self.current_tool,
+            self.start_tool(
                 title=title,
                 status="in_progress",
                 kind="search" if op == "list" else "read",
@@ -347,7 +358,8 @@ class Session:
                     self.current_tool,
                     result["exit"] == 0,
                     f"Exit {result['exit']}\n{result['output']}",
-                    rawOutput=result,
+                    # Keep the Fleet wire unchanged. T3 reads exitCode from ACP rawOutput.
+                    rawOutput={**result, "exitCode": result["exit"]},
                 )
             else:
                 summary = (
@@ -365,9 +377,7 @@ class Session:
     def ask(self, title, kind, path, diff):
         if self.stopped():
             return False
-        self.current_tool = secrets.token_hex(16)
         tool = {
-            "toolCallId": self.current_tool,
             "title": title,
             "kind": kind,
             "status": "pending",
@@ -378,7 +388,7 @@ class Session:
         elif kind == "execute":
             tool["rawInput"] = {"command": title.split(": ", 1)[1], "cwd": str(path)}
             tool["content"] = [{"type": "content", "content": {"type": "text", "text": title}}]
-        self.output(self, "tool_call", **tool)
+        tool = self.start_tool(**tool)
         if not self.confirm(self, tool) or self.stopped():
             self.declined = True
             return False
@@ -616,10 +626,13 @@ def terminal(cli):
         elif event == "tool_call_update" and fields.get("content"):
             print(display(fields["content"][0]["content"]["text"]), flush=True)
 
-    s = Session(cli, os.getcwd(), show, confirm)
+    s = Session(cli, os.getcwd(), show, confirm, progress=lambda msg: print(msg, flush=True))
     try:
         s.connect()
-        print(f"Gemini on Windows · {s.model} · /workspace /skills /access /model /exit")
+        print(
+            f"Gemini on Windows · {s.model} · "
+            "/workspace /skills /access /model /activity /files /exit"
+        )
         print("Use trusted projects. Approved commands run as you. Tool results reach Gemini.")
         while True:
             line = input("> ")

@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 ASSET = f"ccfleet-windows-{VERSION}.pyz"
 BASE = f"https://github.com/cdcupt/ccfleet/releases/download/windows-v{VERSION}/"
 
