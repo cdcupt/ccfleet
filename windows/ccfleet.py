@@ -24,7 +24,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 ORIGIN = "https://ccfleet.io"
 SLOT = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
 MODEL = re.compile(r"[A-Za-z0-9~][A-Za-z0-9_.~-]{0,63}/[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}")

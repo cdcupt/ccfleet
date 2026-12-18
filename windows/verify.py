@@ -10,7 +10,7 @@ from pathlib import Path
 
 PUBLIC = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJAfp/o543ltpXhS4vumv2mParGmmLV8mQ42xW9usGhn'  # noqa: E501
 PRINCIPAL = 'ccfleet'
-ASSET = "ccfleet-windows-0.2.1.pyz"
+ASSET = "ccfleet-windows-0.2.2.pyz"
 
 
 def windows_folders():

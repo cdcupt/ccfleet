@@ -56,6 +56,8 @@ SKILL = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 
 
 def display(text):
+    # Normalize real CRLFs and progress-line CRs. Never unescape literal user text.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     return "".join(
         c if c in "\n\t" or not unicodedata.category(c).startswith("C") else f"\\u{ord(c):04x}"
         for c in text
@@ -240,19 +242,22 @@ class Project:
             yield here if directory else here / components[-1]
 
     def listing(self, path):
+        return self.scan(path)[0]
+
+    def scan(self, path):
         with self.access(path, True) as folder:
             found = []
             with os.scandir(folder) as entries:
                 for i, item in enumerate(entries):
                     if i >= 10000 or len(found) >= 1500:
-                        break
+                        return sorted(found), True
                     if not name_ok(item.name):
                         continue
                     # Windows DirEntry.stat reports zero links even for normal files.
                     info = Path(item.path).lstat()
                     if safe(info) and (regular(info) or stat.S_ISDIR(info.st_mode)):
                         found.append(item.name + ("/" if stat.S_ISDIR(info.st_mode) else ""))
-            return sorted(found)
+            return sorted(found), False
 
     def skills(self):
         found = []

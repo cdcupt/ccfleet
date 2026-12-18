@@ -85,7 +85,9 @@ def service(path):
         if word == "command":
             assert tool("shell", command="Write-Output denied") == "blocked"
             data = tool("shell", command="Get-Content -LiteralPath note.txt")
-            assert data["exit"] == 0 and "changed elsewhere" in data["output"]
+            assert data == {"exit": 0, "output": "changed elsewhere\n"}
+            data = tool("shell", command="Write-Output first; Write-Output second")
+            assert data == {"exit": 0, "output": "first\nsecond\n"}
             data = tool("shell", command="exit 7")
             assert data["exit"] == 7
             result = "command ok"
@@ -196,6 +198,9 @@ def drive(path, root):
                 for _ in range(2)
             ]
             assert a != b and "error" in request("session/new", cwd=str(folder))[0]
+            assert "Files 1 · Folders 1" in prompt(a, "/files")
+            assert "Files 1 · Folders 0" in prompt(a, "/files skills/ai-commit")
+            assert "project-relative" in prompt(a, "/files ..")
             assert str(folder) in prompt(a, "/workspace")
             assert "PowerShell" in prompt(a, "/access")
             assert "$ai-commit" in prompt(a, "/skills")
@@ -207,22 +212,36 @@ def drive(path, root):
             )
             assert "Current: gemini-one" in prompt(b, "/model")
             assert "editor ok" in prompt(a, "$ai-commit edit")
+            assert "Read note.txt" in prompt(a, "/activity")
+            assert "No local operations" in prompt(b, "/activity")
             assert note.read_text() == "local change" and (folder / "created").is_dir()
             assert not (folder / "untouched.txt").exists()
             assert "conflict ok" in prompt(a, "conflict")
             assert note.read_text() == "changed elsewhere"
             if os.name == "nt":
                 assert "command ok" in prompt(a, "command")
-                assert any(
-                    u.get("rawOutput", {}).get("exit") == 7 and u["status"] == "failed"
-                    for u in events
-                )
-                assert any(
-                    u.get("rawInput", {}).get("command") == "Get-Content -LiteralPath note.txt"
-                    for u in events
-                )
+                finished = {
+                    u["rawInput"]["command"]: u for u in events if "rawOutput" in u
+                }
+                failed = finished["exit 7"]
+                assert failed["status"] == "failed" and failed["kind"] == "execute"
+                assert failed["rawOutput"]["exit"] == failed["rawOutput"]["exitCode"] == 7
+                read = finished["Get-Content -LiteralPath note.txt"]
+                assert read["status"] == "completed" and read["rawOutput"]["exitCode"] == 0
+                assert read["rawOutput"]["output"] == "changed elsewhere\n"
+                assert "Get-Content" in read["title"]
+                activity = prompt(a, "/activity")
+                assert "Write-Output denied · Declined." in activity
+                assert "exit 7 · Exit 7" in activity and "changed elsewhere" not in activity
+                assert "Read note.txt" not in activity
             assert prompt(a, "cancel") == "started"
+            before = len(calls)
             assert prompt(b, "check") == "fixture reply"
+            assert len(calls) == before
+            assert not any(
+                u.get("title", "").startswith(("Gemini request", "Waiting for", "Receiving Gemini"))
+                for u in events
+            )
             assert all(status in ("completed", "failed") for status in calls.values())
             assert any(u.get("title") == "Read note.txt" for u in events)
             for sid in (a, b):
@@ -322,6 +341,8 @@ def pairing(path, root):
 
 def wire(path):
     link, project = modules(path)
+    assert project.display("a\r\nb\rc\t\x1b") == "a\nb\nc\t\\u001b"
+    assert project.display(r"C:\project\u000d") == r"C:\project\u000d"
     for invalid in (
         "../escape",
         r"C:\other",
