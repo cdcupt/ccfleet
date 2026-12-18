@@ -60,7 +60,9 @@ class Windows(unittest.TestCase):
         path = self.root / "project with spaces 測試.pyz"
         path.write_bytes(data)
         with zipfile.ZipFile(path) as archive:
-            self.assertEqual(archive.namelist(), ["__main__.py", "fleet_acp.py"])
+            self.assertEqual(archive.namelist(), ["__main__.py", "fleet_acp.py",
+                                                   "gemini.py", "gemini_link.py",
+                                                   "gemini_project.py"])
             self.assertIsNone(archive.testzip())
         result = subprocess.run([sys.executable, "-I", str(path), "--version"],
                                 capture_output=True, check=True)

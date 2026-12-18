@@ -1,4 +1,5 @@
 """Build the portable zip application from tracked sources in a fresh output directory."""
+
 from __future__ import annotations
 
 import hashlib
@@ -11,7 +12,13 @@ from pathlib import Path
 def package(root):
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
-        for name, source in [("__main__.py", "ccfleet.py"), ("fleet_acp.py", "fleet_acp.py")]:
+        for name, source in [
+            ("__main__.py", "ccfleet.py"),
+            ("fleet_acp.py", "fleet_acp.py"),
+            ("gemini.py", "gemini.py"),
+            ("gemini_link.py", "gemini_link.py"),
+            ("gemini_project.py", "gemini_project.py"),
+        ]:
             data = (root / source).read_bytes().replace(b"\r\n", b"\n")
             compile(data, name, "exec")
             record = zipfile.ZipInfo(name)
@@ -26,7 +33,7 @@ if __name__ == "__main__":
     dest.mkdir(exist_ok=True)
     content = package(Path(__file__).resolve().parent)
     digest = hashlib.sha256(content).hexdigest()
-    filename = "ccfleet-windows-0.1.0.pyz"
+    filename = "ccfleet-windows-0.2.0.pyz"
     with (dest / filename).open("xb") as f:
         f.write(content)
     checksum = f"{digest}  {filename}\n"
