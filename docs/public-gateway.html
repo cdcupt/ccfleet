@@ -58,30 +58,37 @@ color:var(--acc,#4932c5)}
 <section id="providers"><h2><span class="bi-inline"><span class="copy-en" lang="en">Choose your account service</span><span class="copy-zh" lang="zh-Hans">选择账号服务</span></span></h2><div class="bi"><div class="copy-en" lang="en"><p>Sign in to your own Claude account on your slot. Use a separate Fleet connection key on your computer. <a href="#keys">Connect Claude Code</a>.</p></div><div class="copy-zh" lang="zh-Hans"><p>在槽位上登录自己的 Claude 账号，电脑端使用独立的 Fleet 连接密钥。<a href="#keys">连接 Claude Code</a>。</p></div></div></section>
 <section id="windows">
 <h2><span class="bi-inline"><span class="copy-en" lang="en">CC Fleet on Windows 11</span><span class="copy-zh" lang="zh-Hans">在 Windows 11 上使用 CC Fleet</span></span></h2>
-<div class="bi"><div class="copy-en" lang="en"><p><strong>Use Gemini on Windows 0.2.0.</strong> Pair in PowerShell and open a Windows folder. Files, skills and approved commands stay on your computer. Fleet provides the model service. No personal Mac, SSH account or WSL required.</p></div><div class="copy-zh" lang="zh-Hans"><p><strong>Gemini 配对码填在哪里？</strong>升级到 Windows 0.2.0 后，在 PowerShell 运行 <code>ccfleet pair gemini</code>，等隐藏提示出现再粘贴。项目、技能和获批命令都用 Windows 本机。模型服务由 Fleet 提供，无需自备 Mac、配置 SSH 主机或使用 WSL。</p></div></div>
+<div class="bi"><div class="copy-en" lang="en"><p><strong>Use Gemini on Windows 0.2.1.</strong> Pair in PowerShell and open a Windows folder. Files, skills and approved commands stay on your computer. Fleet provides the model service. No personal Mac, SSH account or WSL required.</p></div><div class="copy-zh" lang="zh-Hans"><p><strong>Gemini 配对码填在哪里？</strong>升级到 Windows 0.2.1 后，在 PowerShell 运行 <code>ccfleet pair gemini</code>，等隐藏提示出现再粘贴。项目、技能和获批命令都用 Windows 本机。模型服务由 Fleet 提供，无需自备 Mac、配置 SSH 主机或使用 WSL。</p></div></div>
 <div class="bi"><div class="copy-en" lang="en"><p><a href="#windows-pairing">Already installed? Choose a connection</a> · <a href="#windows-t3">Set up T3</a></p></div><div class="copy-zh" lang="zh-Hans"><p><a href="#windows-pairing">已安装？选择连接方式</a> · <a href="#windows-t3">配置 T3</a></p></div></div>
-<div class="bi"><div class="copy-en" lang="en"><h3>1. Install the portable client</h3><p>Open <strong>PowerShell</strong> from Start in Windows 11 x64. Use a regular window. Check for Python 3.9 or later and the Windows OpenSSH signature tool. Expect a Python version and <code>True</code>.</p></div><div class="copy-zh" lang="zh-Hans"><h3>1. 安装便携版客户端</h3><p>在 Windows 11 64 位的开始菜单中搜索并打开 <strong>PowerShell</strong>，使用普通窗口。先运行下面两行。第一行应显示 Python 3.9 或更高版本，第二行应显示 <code>True</code>。</p></div></div>
+<div class="bi"><div class="copy-en" lang="en"><h3>1. Install the portable client</h3><p>Open <strong>PowerShell</strong> from Start in Windows 11 x64. Use a regular window. Run this entire check. Look for Python 3.9 or later and at least one row with both SSH and Keygen set to <code>True</code>.</p></div><div class="copy-zh" lang="zh-Hans"><h3>1. 安装便携版客户端</h3><p>在 Windows 11 64 位的开始菜单中搜索并打开 <strong>PowerShell</strong>，使用普通窗口。整段运行下面的检查。需要 Python 3.9 或以上，且至少一行的 SSH 和 Keygen 同时显示 <code>True</code>。</p></div></div>
 <pre><code>py -3 --version
-Test-Path "$env:SystemRoot\System32\OpenSSH\ssh-keygen.exe"</code></pre>
-<div class="bi"><div class="copy-en" lang="en"><p>If <code>py</code> is missing, see <a href="https://www.python.org/downloads/windows/">Python for Windows</a>. If the second check returns <code>False</code>, you need the Windows OpenSSH Client feature. Check for <code>ssh.exe</code> in the same directory. Reopen PowerShell and repeat the checks before continuing.</p><p>Paste the entire block once, including the opening dot and closing brace. The first run downloads the <a href="https://github.com/cdcupt/ccfleet/releases/tag/windows-v0.2.0">Windows release</a> and its verifier from GitHub into <code>CCFleet-Windows-0.2.0</code> under your home folder. Stop on any error. Never skip signature verification.</p></div><div class="copy-zh" lang="zh-Hans"><p>如果找不到 <code>py</code>，请先准备带有 <code>py</code> 启动器的 <a href="https://www.python.org/downloads/windows/">Windows 版 Python</a>。如果第二行是 <code>False</code>，需要 Windows 的 OpenSSH 客户端组件。请同时确认同一目录中有 <code>ssh.exe</code>。准备好后重新打开 PowerShell 检查。</p><p>首次安装请从开头的点到末尾的右花括号<strong>整段复制</strong>，在 PowerShell 粘贴并回车。它会从 GitHub 下载<a href="https://github.com/cdcupt/ccfleet/releases/tag/windows-v0.2.0">便携版和签名文件</a>及同版本验签脚本，保存到用户主目录里的 <code>CCFleet-Windows-0.2.0</code>。遇到错误请停止，不要跳过验签。</p></div></div>
+@([Environment]::SystemDirectory, [Environment]::GetFolderPath('ProgramFiles')) | ForEach-Object {
+    $dir = Join-Path $_ 'OpenSSH'
+    [pscustomobject]@{
+        Folder = $dir
+        SSH = Test-Path -LiteralPath (Join-Path $dir 'ssh.exe') -PathType Leaf
+        Keygen = Test-Path -LiteralPath (Join-Path $dir 'ssh-keygen.exe') -PathType Leaf
+    }
+}</code></pre>
+<div class="bi"><div class="copy-en" lang="en"><p>If <code>py</code> is missing, see <a href="https://www.python.org/downloads/windows/">Python for Windows</a>. Starting with 0.2.1, verification, pairing and connections check both <code>System32\OpenSSH</code> and <code>Program Files\OpenSSH</code>. A complete installation needs no PATH changes. If neither folder has both tools, get an OpenSSH client with signature support before continuing. After upgrading, change the app path in T3. Existing pairings still work.</p><p>Paste the entire block once, including the opening dot and closing brace. The first run downloads the <a href="https://github.com/cdcupt/ccfleet/releases/tag/windows-v0.2.1">Windows release</a> and its verifier from GitHub into <code>CCFleet-Windows-0.2.1</code> under your home folder. Stop on any error. Never skip signature verification.</p></div><div class="copy-zh" lang="zh-Hans"><p>如果找不到 <code>py</code>，请先准备带有 <code>py</code> 启动器的 <a href="https://www.python.org/downloads/windows/">Windows 版 Python</a>。从 0.2.1 起，验签、配对和连接会查找系统自带的 <code>System32\OpenSSH</code> 和独立安装的 <code>Program Files\OpenSSH</code>。已有完整安装时无需改 PATH 或移动程序。如果两处都缺少工具，请先准备支持验签的 OpenSSH 客户端。升级后重新指定 T3 中的应用路径，已有配对可以沿用。</p><p>首次安装请从开头的点到末尾的右花括号<strong>整段复制</strong>，在 PowerShell 粘贴并回车。它会从 GitHub 下载<a href="https://github.com/cdcupt/ccfleet/releases/tag/windows-v0.2.1">便携版和签名文件</a>及同版本验签脚本，保存到用户主目录里的 <code>CCFleet-Windows-0.2.1</code>。遇到错误请停止，不要跳过验签。</p></div></div>
 <pre><code>. {
-    $folder = Join-Path $HOME 'CCFleet-Windows-0.2.0'
+    $folder = Join-Path $HOME 'CCFleet-Windows-0.2.1'
     if (Test-Path $folder) { throw 'Choose an empty folder for this version.' }
     New-Item -ItemType Directory -Path $folder -ErrorAction Stop | Out-Null
-    $source = 'https://github.com/cdcupt/ccfleet/releases/download/windows-v0.2.0'
-    foreach ($file in 'ccfleet-windows-0.2.0.pyz', 'SHA256SUMS', 'SHA256SUMS.sig') {
+    $source = 'https://github.com/cdcupt/ccfleet/releases/download/windows-v0.2.1'
+    foreach ($file in 'ccfleet-windows-0.2.1.pyz', 'SHA256SUMS', 'SHA256SUMS.sig') {
         Invoke-WebRequest -UseBasicParsing "$source/$file" -OutFile (Join-Path $folder $file) -ErrorAction Stop
     }
-    $verify = 'https://raw.githubusercontent.com/cdcupt/ccfleet/windows-v0.2.0/windows/verify.py'
+    $verify = 'https://raw.githubusercontent.com/cdcupt/ccfleet/windows-v0.2.1/windows/verify.py'
     Invoke-WebRequest -UseBasicParsing $verify -OutFile (Join-Path $folder 'verify.py') -ErrorAction Stop
     py -3 -I "$folder\verify.py"
     if (-not $? -or $LASTEXITCODE -ne 0) { throw 'Stop. Signature verification failed.' }
-    function ccfleet { py -3 -I "$HOME\CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz" @args }
+    function ccfleet { py -3 -I "$HOME\CCFleet-Windows-0.2.1\ccfleet-windows-0.2.1.pyz" @args }
     ccfleet --version
     ccfleet doctor --online
 }</code></pre>
-<div class="bi"><div class="copy-en" lang="en"><p>Look for <code>Verified</code> and <code>CC Fleet Windows 0.2.0</code>. A <code>public_http</code> value of <code>200</code> confirms the public site is reachable. It does not check account access.</p><p>The <code>ccfleet</code> command lasts for this PowerShell window. If you already verified this folder, run only these two lines in each new window. If the folder exists but verification was interrupted, stop and verify the files before running the app.</p></div><div class="copy-zh" lang="zh-Hans"><p>看到 <code>Verified</code> 和 <code>CC Fleet Windows 0.2.0</code> 表示验签和启动成功。诊断中 <code>public_http</code> 为 <code>200</code> 表示官网可达，账号是否开通还需单独检查。</p><p>这里的 <code>ccfleet</code> 命令只在当前 PowerShell 窗口有效。<strong>下次打开 PowerShell</strong> 时，如果该目录已成功验签，只需运行下面两行。若目录已经存在但之前验签未完成，请先停止，切勿直接启动程序。</p></div></div>
-<pre><code>function ccfleet { py -3 -I "$HOME\CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz" @args }
+<div class="bi"><div class="copy-en" lang="en"><p>Look for <code>Verified</code> and <code>CC Fleet Windows 0.2.1</code>. A <code>public_http</code> value of <code>200</code> confirms the public site is reachable. It does not check account access.</p><p>The <code>ccfleet</code> command lasts for this PowerShell window. If you already verified this folder, run only these two lines in each new window. If the folder exists but verification was interrupted, stop and verify the files before running the app.</p></div><div class="copy-zh" lang="zh-Hans"><p>看到 <code>Verified</code> 和 <code>CC Fleet Windows 0.2.1</code> 表示验签和启动成功。诊断中 <code>public_http</code> 为 <code>200</code> 表示官网可达，账号是否开通还需单独检查。</p><p>这里的 <code>ccfleet</code> 命令只在当前 PowerShell 窗口有效。<strong>下次打开 PowerShell</strong> 时，如果该目录已成功验签，只需运行下面两行。若目录已经存在但之前验签未完成，请先停止，切勿直接启动程序。</p></div></div>
+<pre><code>function ccfleet { py -3 -I "$HOME\CCFleet-Windows-0.2.1\ccfleet-windows-0.2.1.pyz" @args }
 ccfleet --version</code></pre>
 <div class="bi"><div class="copy-en" lang="en"><p>For upgrades, verify a new Windows release in its own folder and change the function path. Keep the previous folder to switch back.</p></div><div class="copy-zh" lang="zh-Hans"><p>升级时请在新目录验签新的 Windows 版本，再更换函数路径。保留原目录即可切回旧版。</p></div></div>
 <h3 id="windows-pairing"><span class="bi-inline"><span class="copy-en" lang="en">2. Pair Gemini in PowerShell</span><span class="copy-zh" lang="zh-Hans">2. 在 Windows 本机配对 Gemini</span></span></h3>
@@ -95,10 +102,10 @@ ccfleet gemini</code></pre>
 <h3 id="windows-t3"><span class="bi-inline"><span class="copy-en" lang="en">3. Connect T3 to your Windows project</span><span class="copy-zh" lang="zh-Hans">3. 让 T3 连接 Windows 本机项目</span></span></h3>
 <div class="bi"><div class="copy-en" lang="en"><p>Run these two lines on the Windows computer running T3 Server, under the same Windows account you paired. In T3 Code choose <strong>Settings → Providers → Add provider → Show more → Local ACP command</strong>. Use the first output as the executable. The second output is the app path.</p></div><div class="copy-zh" lang="zh-Hans"><p>在运行 T3 Server 的 Windows 电脑上，用刚才配对的同一个 Windows 账户执行下面两行。在 T3 Code 选择 <strong>Settings → Providers → Add provider → Show more → Local ACP command</strong>。第一行输出的 Python 绝对路径填到可执行文件。第二行输出的是应用路径。</p></div></div>
 <pre><code>py -3 -I -c "import sys; print(sys.executable)"
-Join-Path $HOME 'CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz'</code></pre>
+Join-Path $HOME 'CCFleet-Windows-0.2.1\ccfleet-windows-0.2.1.pyz'</code></pre>
 <div class="bi"><div class="copy-en" lang="en"><p>Add four separate arguments. Replace the example path with the second output. Do not use a PowerShell function as the executable or include a pairing code.</p></div><div class="copy-zh" lang="zh-Hans"><p>下面四行分别填为四个参数。将第二行的示例路径替换为上一步输出的应用路径。无需填写配对码、主机名或 PowerShell 函数。</p></div></div>
 <pre><code>-I
-C:\Users\Example\CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz
+C:\Users\Example\CCFleet-Windows-0.2.1\ccfleet-windows-0.2.1.pyz
 gemini
 --acp</code></pre>
 <div class="bi"><div class="copy-en" lang="en"><p>Start a new thread on a fixed local drive. Avoid home, network and linked folders. Send these commands separately. Check that the project path is on Windows. The skill <code>$ai-commit</code> requires <code>skills/ai-commit/SKILL.md</code> in this project. Change folders by starting a new thread. Up to two threads can run if capacity permits. If busy, keep the first open and retry later.</p></div><div class="copy-zh" lang="zh-Hans"><p>在本机固定磁盘上的具体项目中新建会话，避开用户主目录、网络盘和链接目录。分别发送下面四条命令。先看项目是否指向 Windows 本地，再检查授权、技能和模型。使用 <code>$ai-commit</code> 需要项目内有 <code>skills/ai-commit/SKILL.md</code>。换目录请新开会话。服务容量允许时可同时开两个会话，繁忙时保留首个会话，稍后重试。</p></div></div>
@@ -119,14 +126,14 @@ ccfleet claude --check</code></pre>
 <h3 id="windows-optional"><span class="bi-inline"><span class="copy-en" lang="en">Other connections</span><span class="copy-zh" lang="zh-Hans">其他连接方式</span></span></h3>
 <div class="bi"><div class="copy-en" lang="en"><p><strong>Optional · API text chat.</strong> Run setup first under the same Windows account. Check <code>api_models</code> in <code>ccfleet status</code>. Use an enabled <code>fleet-gemini</code> or <code>fleet-gpt</code> model. API charges can apply separately, even after cancelling a submitted request. This route cannot use files, skills, shell commands, images or MCP.</p></div><div class="copy-zh" lang="zh-Hans"><p><strong>可选 · API 文字聊天。</strong>先用同一 Windows 账户完成网关设置。查看 <code>ccfleet status</code> 的 <code>api_models</code>，选择已开通的 <code>fleet-gemini</code> 或 <code>fleet-gpt</code>。API 可能单独计费，已提交的请求取消后也可能产生费用。此方式无法访问文件、技能、Shell、图片或 MCP。</p></div></div>
 <pre><code>-I
-C:\Users\Example\CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz
+C:\Users\Example\CCFleet-Windows-0.2.1\ccfleet-windows-0.2.1.pyz
 acp
 --model
 fleet-gemini</code></pre>
 <details><summary><span class="bi-inline"><span class="copy-en" lang="en">Existing remote Mac projects only</span><span class="copy-zh" lang="zh-Hans">仅限已有的远程 Mac 项目</span></span></summary>
 <div class="bi"><div class="copy-en" lang="en"><p><strong>Legacy remote Mac project only.</strong> Use an existing trusted SSH alias for a Mac you control with verified host identity, noninteractive access and a signed, Gemini-paired CC Fleet client. This route skips Windows gateway setup. Replace <code>work-mac</code> with your alias. T3 must open the folder named by <code>--map-local</code>. Gemini reads and edits the <strong>Mac copy</strong> under <code>--cwd</code>. Review changes there. No files are synchronized.</p></div><div class="copy-zh" lang="zh-Hans"><p><strong>仅供已有远程 Mac 项目使用。</strong>使用自己管理的 Mac，需已有核验过主机身份、可免交互登录的 SSH 别名，且 Mac 上已安装签名版 CC Fleet 并配对 Gemini。可跳过 Windows 网关设置。把 <code>work-mac</code> 换成你的别名。T3 打开 <code>--map-local</code> 指定的 Windows 路径。实际读写的是 <code>--cwd</code> 指定的 <strong>Mac 副本</strong>，请在 Mac 上检查改动。两边文件不会自动同步。</p></div></div>
 <pre><code>-I
-C:\Users\Example\CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz
+C:\Users\Example\CCFleet-Windows-0.2.1\ccfleet-windows-0.2.1.pyz
 host
 work-mac
 --cwd
@@ -136,7 +143,7 @@ C:\Projects\demo
 --
 gemini
 --acp</code></pre>
-<div class="bi"><div class="copy-en" lang="en"><p>For a terminal on that Mac, use <code>ccfleet host work-mac --cwd /Users/example/Projects/demo -- gemini --editor</code>. <a href="#gemini-checks">Project grants and slot limits</a> apply on the Mac. Windows cannot act as a Mac slot. For existing WSL and other delegated workflows, see the <a href="https://github.com/cdcupt/ccfleet/blob/windows-v0.2.0/windows/README.md">versioned command guide</a>.</p></div><div class="copy-zh" lang="zh-Hans"><p>如需连接 Mac 的终端，可用 <code>ccfleet host work-mac --cwd /Users/example/Projects/demo -- gemini --editor</code>。<a href="#gemini-checks">项目授权和槽位限制</a>以 Mac 端为准。Windows 不能充当 Mac 槽位。已有 WSL 环境和其他转发方式见<a href="https://github.com/cdcupt/ccfleet/blob/windows-v0.2.0/windows/README.md">该版本命令说明</a>。</p></div></div>
+<div class="bi"><div class="copy-en" lang="en"><p>For a terminal on that Mac, use <code>ccfleet host work-mac --cwd /Users/example/Projects/demo -- gemini --editor</code>. <a href="#gemini-checks">Project grants and slot limits</a> apply on the Mac. Windows cannot act as a Mac slot. For existing WSL and other delegated workflows, see the <a href="https://github.com/cdcupt/ccfleet/blob/windows-v0.2.1/windows/README.md">versioned command guide</a>.</p></div><div class="copy-zh" lang="zh-Hans"><p>如需连接 Mac 的终端，可用 <code>ccfleet host work-mac --cwd /Users/example/Projects/demo -- gemini --editor</code>。<a href="#gemini-checks">项目授权和槽位限制</a>以 Mac 端为准。Windows 不能充当 Mac 槽位。已有 WSL 环境和其他转发方式见<a href="https://github.com/cdcupt/ccfleet/blob/windows-v0.2.1/windows/README.md">该版本命令说明</a>。</p></div></div>
 </details>
 </section>
 <section id="gemini-checks">
