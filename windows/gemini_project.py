@@ -18,6 +18,7 @@ from pathlib import Path
 from gemini_link import Problem, require
 
 LIMIT = 192 * 1024
+OUTPUT_LIMIT = 32000
 LOCK = threading.Lock()
 DENY = {
     ".git",
@@ -140,7 +141,11 @@ def snapshot(p):
 
 def run_command(cli, root, command, cancelled):
     """Only called after explicit local approval. This is a user process, not a sandbox."""
-    ps = cli.system_binary("WindowsPowerShell/v1.0/powershell.exe")
+    try:
+        ps = cli.system_binary("WindowsPowerShell/v1.0/powershell.exe")
+    except cli.Error as exc:
+        # Report a failed tool and let the service finish this turn.
+        raise Problem(str(exc)) from None
     env = {
         key: value
         for key, value in os.environ.items()
@@ -175,7 +180,7 @@ def run_command(cli, root, command, cancelled):
         def capture():
             try:
                 while block := proc.stdout.read1(4096):
-                    buf.extend(block[: max(0, 32000 - len(buf))])
+                    buf.extend(block[: max(0, OUTPUT_LIMIT + 1 - len(buf))])
             except (OSError, ValueError):
                 pass
 
@@ -188,11 +193,12 @@ def run_command(cli, root, command, cancelled):
                 raise Problem("Local command cancelled or timed out.")
             time.sleep(0.05)
         reader.join(timeout=2)
-        output = (
-            display(bytes(buf).decode("utf-8", "replace"))
-            .encode()[:32000]
-            .decode("utf-8", "ignore")
-        )
+        data = bytes(buf)
+        rendered = display(data[:OUTPUT_LIMIT].decode("utf-8", "replace")).encode()
+        if reader.is_alive() or len(data) > OUTPUT_LIMIT or len(rendered) > OUTPUT_LIMIT:
+            marker = b"\n[Output truncated]"
+            rendered = rendered[: OUTPUT_LIMIT - len(marker)] + marker
+        output = rendered.decode("utf-8", "ignore")
         return {"exit": proc.returncode, "output": output}
 
 
@@ -254,7 +260,11 @@ class Project:
                     if not name_ok(item.name):
                         continue
                     # Windows DirEntry.stat reports zero links even for normal files.
-                    info = Path(item.path).lstat()
+                    try:
+                        info = Path(item.path).lstat()
+                    except FileNotFoundError:
+                        # Active builds can remove an entry between scandir and lstat.
+                        continue
                     if safe(info) and (regular(info) or stat.S_ISDIR(info.st_mode)):
                         found.append(item.name + ("/" if stat.S_ISDIR(info.st_mode) else ""))
             return sorted(found), False

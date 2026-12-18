@@ -34,7 +34,7 @@ if __name__ == "__main__":
     dest.mkdir(exist_ok=True)
     content = package(Path(__file__).resolve().parent)
     digest = hashlib.sha256(content).hexdigest()
-    filename = "ccfleet-windows-0.2.2.pyz"
+    filename = "ccfleet-windows-0.2.3.pyz"
     with (dest / filename).open("xb") as f:
         f.write(content)
     checksum = f"{digest}  {filename}\n"

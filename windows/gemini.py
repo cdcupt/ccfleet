@@ -32,6 +32,10 @@ DECLINED = "Local action unavailable, changed or declined."
 LIMIT = 1024 * 1024
 
 
+class InputProblem(Problem):
+    """A local input error that leaves the connection usable."""
+
+
 class Session:
     def __init__(self, cli, cwd, output, confirm, progress=None):
         self.cli = cli
@@ -57,11 +61,11 @@ class Session:
     def stopped(self):
         return self.closed.is_set() or self.cancel.is_set()
 
-    def connect(self):
+    def connect(self, timeout=420):
         self.link = Link(start(self.cli))
         require(not self.closed.is_set())
         self.link.send({"type": "open", "version": 1})
-        ready = self.link.get(420)
+        ready = self.link.get(timeout, opening=True)
         model = ready.get("model")
         options = ready.get("models") or [model]
         require(
@@ -103,7 +107,8 @@ class Session:
     def select(self, model):
         if model == "default" or model == self.model:
             return
-        require(model in self.models, "Choose an offered Gemini model.")
+        if model not in self.models:
+            raise InputProblem("Choose an offered Gemini model. Use /model to list them.")
         self.link.send({"type": "set_model", "model": model})
         reply = self.link.get(90)
         require(
@@ -200,7 +205,8 @@ class Session:
         else:
             name = first.removeprefix("/")
             if name.startswith("$") and SKILL.fullmatch(name[1:]):
-                require(name[1:] in project.skills(), "Unknown project skill. Try /skills.")
+                if name[1:] not in project.skills():
+                    raise InputProblem("Unknown project skill. Try /skills.")
                 text = (
                     f"Read skills/{name[1:]}/SKILL.md with client_view_file. Apply it within "
                     "the existing approvals. Stop if unavailable.\n"
@@ -472,10 +478,14 @@ class Bridge:
 
     def work(self, session, ident, method, params):
         error = result = None
-        discard = False
+        # New sessions reserve capacity before the worker starts. Only a completed
+        # handshake can keep that reservation, including on local Windows errors.
+        discard = method == "session/new"
         try:
             if method == "session/new":
-                result = session.connect()
+                # Return a useful ACP error before T3's 90-second startup deadline.
+                result = session.connect(timeout=75)
+                discard = False
             elif method == "session/prompt":
                 blocks = params.get("prompt")
                 require(
@@ -497,9 +507,12 @@ class Bridge:
                 require(params.get("configId") == "model", "Only the model can be changed.")
                 session.select(params.get("value"))
                 result = {"configOptions": session.config()}
+        except self.cli.Error as exc:
+            # The CLI exposes only fixed, display-safe errors, never subprocess data.
+            error = str(exc)
         except Problem as exc:
             error = str(exc)
-            discard = method == "session/new" or error.startswith(
+            discard = discard or error.startswith(
                 ("Fleet ", "Invalid Fleet", "The Gemini service")
             )
         except FAILURES:
@@ -577,7 +590,13 @@ class Bridge:
         require(not s.busy, "Session is busy.")
         s.cancel.clear()
         s.busy = method
-        threading.Thread(target=self.work, args=(s, ident, method, params), daemon=True).start()
+        try:
+            threading.Thread(target=self.work, args=(s, ident, method, params), daemon=True).start()
+        except RuntimeError:
+            s.busy = False
+            if method == "session/new":
+                self.sessions.pop(s.id, None)
+            raise Problem("Windows could not start a local worker. Retry later.") from None
 
     def serve(self):
         try:
@@ -639,7 +658,11 @@ def terminal(cli):
             if line.strip() in ("/quit", "/exit"):
                 return 0
             if line.strip():
-                s.prompt(line)
+                try:
+                    s.prompt(line)
+                except InputProblem as exc:
+                    print(str(exc))
+                    continue
                 print()
     finally:
         s.close()

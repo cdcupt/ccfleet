@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 ASSET = f"ccfleet-windows-{VERSION}.pyz"
 BASE = f"https://github.com/cdcupt/ccfleet/releases/download/windows-v{VERSION}/"
 
@@ -71,6 +71,8 @@ def check_release(folder, published):
     subprocess.run([*command, str(ROOT / "test_acp.py"), str(folder / ASSET)],
                    check=True, timeout=45)
     subprocess.run([*command, str(ROOT / "test_gemini.py"), str(folder / ASSET)],
+                   check=True, timeout=90)
+    subprocess.run([*command, str(ROOT / "test_sessions.py"), str(folder / ASSET)],
                    check=True, timeout=90)
     changed = app + b"x"
     (folder / ASSET).write_bytes(changed)

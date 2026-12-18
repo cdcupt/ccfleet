@@ -116,6 +116,7 @@ jobs:
           python-version: "3.13"
       - run: python -I windows/test_windows.py
       - run: python -I windows/build.py dist
-      - run: python -I windows/test_acp.py dist/ccfleet-windows-0.2.2.pyz
-      - run: python -I windows/test_gemini.py dist/ccfleet-windows-0.2.2.pyz
-      - run: python -I dist/ccfleet-windows-0.2.2.pyz --version
+      - run: python -I windows/test_acp.py dist/ccfleet-windows-0.2.3.pyz
+      - run: python -I windows/test_gemini.py dist/ccfleet-windows-0.2.3.pyz
+      - run: python -I windows/test_sessions.py dist/ccfleet-windows-0.2.3.pyz
+      - run: python -I dist/ccfleet-windows-0.2.3.pyz --version

@@ -91,6 +91,16 @@ def service(path):
             data = tool("shell", command="exit 7")
             assert data["exit"] == 7
             result = "command ok"
+        if word == "cancel-approval":
+            seq += 1
+            send(type="request", id=seq, op="approve", path="choice.txt", content="cancelled")
+            assert read() == {"type": "cancel", "turn": turn}
+            assert read() == {"type": "response", "id": seq, "error": "Cancelled."}
+            send(type="end", reason="cancelled", turn=turn)
+            continue
+        if word == "accept-approval":
+            assert tool("approve", path="choice.txt", content="allowed") is True
+            assert tool("write", path="choice.txt", content="allowed") is True
         if word == "cancel":
             send(type="text", text="started")
             assert read() == {"type": "cancel", "turn": turn}
