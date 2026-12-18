@@ -22,23 +22,30 @@ def pairing_preflight(link, app):
         def patch(obj, attr, **kw):
             return stack.enter_context(mock.patch.object(obj, attr, **kw))
 
-        patch(cli, "saved", return_value=None)
+        saved = patch(cli, "saved", return_value=None)
         protect = patch(cli, "protected")
         ask = patch(link.getpass, "getpass")
         register = patch(link, "register")
         save = patch(cli, "save")
+        output = io.StringIO()
+        stack.enter_context(contextlib.redirect_stdout(output))
+        stack.enter_context(contextlib.redirect_stderr(output))
         patch(sys.stdin, "isatty", return_value=True)
         patch(sys.stderr, "isatty", return_value=True)
         patch(link.os, "name", new="nt")
-        for replies in ([cli.Error("synthetic")], [b"wrapped", cli.Error("synthetic")],
-                        [b"wrapped", b"different"]):
-            protect.side_effect = replies
-            try:
-                link.pair(cli, False)
-            except link.Problem as exc:
-                assert "No setup code was requested" in str(exc)
-            else:
-                raise AssertionError("failed local protection must stop pairing")
+        for replace in (False, True):
+            saved.return_value = b"previous" if replace else None
+            for replies in ([cli.Error("private-probe")], [b"wrapped", cli.Error("private-probe")],
+                            [b"wrapped", b"different"]):
+                protect.side_effect = replies
+                try:
+                    link.pair(cli, replace)
+                except link.Problem as exc:
+                    assert "No setup code was requested" in str(exc)
+                    assert "private-probe" not in str(exc)
+                else:
+                    raise AssertionError("failed local protection must stop pairing")
+        assert not output.getvalue()
         ask.assert_not_called()
         register.assert_not_called()
         save.assert_not_called()

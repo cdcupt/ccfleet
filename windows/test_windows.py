@@ -302,4 +302,7 @@ class Protocol(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    result = unittest.main(exit=False).result
+    if os.name == "nt" and (result.testsRun < 19 or result.skipped):
+        raise SystemExit("Expected all Windows tests to run without skips")
+    sys.exit(not result.wasSuccessful())

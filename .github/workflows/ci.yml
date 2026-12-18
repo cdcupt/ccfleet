@@ -116,7 +116,12 @@ jobs:
           python-version: "3.13"
       - run: python -I windows/test_windows.py
       - run: python -I windows/build.py dist
+      - name: Check the candidate, Windows tools and cross-process DPAPI
+        run: python -I windows/test_native.py --require-windows dist/ccfleet-windows-0.2.3.pyz
       - run: python -I windows/test_acp.py dist/ccfleet-windows-0.2.3.pyz
       - run: python -I windows/test_gemini.py dist/ccfleet-windows-0.2.3.pyz
       - run: python -I windows/test_sessions.py dist/ccfleet-windows-0.2.3.pyz
-      - run: python -I dist/ccfleet-windows-0.2.3.pyz --version
+      - run: python -I windows/test_lifecycle.py dist/ccfleet-windows-0.2.3.pyz
+      - name: Wait for real ACP startup timeout while another session stays responsive
+        timeout-minutes: 3
+        run: python -I windows/test_lifecycle.py --deadline dist/ccfleet-windows-0.2.3.pyz

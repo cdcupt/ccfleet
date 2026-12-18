@@ -13,8 +13,103 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
+
+# Use raw UTF-8 bytes so Windows console code pages cannot change the boundary.
+OUTPUT = (
+    "$b=[Text.Encoding]::UTF8.GetBytes({}); "
+    "[Console]::OpenStandardOutput().Write($b,0,$b.Length)"
+)
+EXACT = OUTPUT.format("'a' * 32000")
+LONG = OUTPUT.format("'a' * 32001")
+MULTIBYTE = OUTPUT.format("([string][char]0x6D4B) + ('a' * 31996) + [char]0x6D4B")
+CONTROL = OUTPUT.format("'ab' + [char]27 + [char]13 + [char]10 + 'cd'")
+DENY = "Set-Content -LiteralPath denied.txt -Value blocked"
+CANCEL = (
+    "Set-Content -LiteralPath running.txt -Value ready; Start-Sleep -Seconds 30; "
+    "Set-Content -LiteralPath finished.txt -Value late"
+)
+READ = "Get-Content -LiteralPath note.txt"
+LINES = "Write-Output first; Write-Output second"
+COMMANDS = (DENY, READ, LINES, EXACT, LONG, MULTIBYTE, CONTROL, "exit 7")
+
+
+def emit_fixture(command):
+    """Portable test process only. Never interpret a command string."""
+    if command == CANCEL:
+        Path("running.txt").touch()
+        time.sleep(30)
+        Path("finished.txt").touch()
+    elif command == DENY:
+        Path("denied.txt").touch()
+    elif command == "exit 7":
+        sys.exit(7)
+    else:
+        payload = {
+            READ: Path("note.txt").read_bytes() + b"\r\n",
+            LINES: b"first\r\nsecond\r\n",
+            EXACT: b"a" * 32000,
+            LONG: b"a" * 32001,
+            MULTIBYTE: ("测" + "a" * 31996 + "测").encode(),
+            CONTROL: b"ab\x1b\r\ncd",
+        }
+        sys.stdout.buffer.write(payload[command])
+
+
+def portable_process(project):
+    """Swap only the executable on non-Windows. Keep the package's pipe reader and cancellation."""
+    run = project.run_command
+
+    def spawn(argv, **kwargs):
+        assert argv[1:5] == ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]
+        return subprocess.Popen([sys.executable, "-IB", __file__, "emit", argv[5]], **kwargs)
+
+    def invoke(cli, root, command, cancelled):
+        with mock.patch.object(cli, "system_binary", return_value="fixture"):
+            return run(cli, root, command, cancelled)
+
+    project.subprocess = SimpleNamespace(
+        Popen=spawn, PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL, STDOUT=subprocess.STDOUT
+    )
+    project.run_command = invoke
+
+
+def check_events(events, approvals, folder):
+    executed = [*COMMANDS, CANCEL]
+    pending = [u for u in events if u.get("kind") == "execute" and u["status"] == "pending"]
+    assert [u["rawInput"]["command"] for u in pending] == executed
+    assert [u["title"] for u in pending] == approvals
+    for first, command in zip(pending, executed):
+        assert first["sessionUpdate"] == "tool_call" and command in first["title"]
+        assert first["rawInput"]["cwd"] == str(folder)
+        updates = [u for u in events if u.get("toolCallId") == first["toolCallId"]]
+        failed = command in (DENY, CANCEL, "exit 7")
+        states = ["pending"] if command == DENY else ["pending", "in_progress"]
+        assert [u["status"] for u in updates] == [*states, "failed" if failed else "completed"]
+        assert all("rawOutput" not in u for u in updates[:-1])
+        final = updates[-1]
+        assert final["rawInput"] == first["rawInput"] and command in final["title"]
+        if command in (DENY, CANCEL):
+            assert "rawOutput" not in final
+            reason = "Declined." if command == DENY else "Cancelled."
+            assert final["content"][0]["content"]["text"] == reason
+            continue
+        data = final["rawOutput"]
+        assert data["exitCode"] == data["exit"] == (7 if failed else 0)
+        output = data["output"]
+        assert len(output.encode()) <= 32000
+        if command == EXACT:
+            assert output == "a" * 32000
+        if command in (LONG, MULTIBYTE):
+            assert output.endswith("\n[Output truncated]") and "\ufffd" not in output
+            assert len(output.encode()) == 32000
+            assert output.startswith("测" if command == MULTIBYTE else "a")
+        if command == CONTROL:
+            assert output == "ab\\u001b\ncd"
+    assert not (folder / "denied.txt").exists() and not (folder / "finished.txt").exists()
 
 
 def modules(path):
@@ -83,14 +178,24 @@ def service(path):
             assert tool("write", path="note.txt", content="proposed") == "blocked"
             result = "conflict ok"
         if word == "command":
-            assert tool("shell", command="Write-Output denied") == "blocked"
-            data = tool("shell", command="Get-Content -LiteralPath note.txt")
-            assert data == {"exit": 0, "output": "changed elsewhere\n"}
-            data = tool("shell", command="Write-Output first; Write-Output second")
-            assert data == {"exit": 0, "output": "first\nsecond\n"}
-            data = tool("shell", command="exit 7")
-            assert data["exit"] == 7
+            for command in COMMANDS:
+                data = tool("shell", command=command)
+                if command == DENY:
+                    assert data == "blocked"
+                elif command == READ:
+                    assert data == {"exit": 0, "output": "changed elsewhere\n"}
+                elif command == LINES:
+                    assert data == {"exit": 0, "output": "first\nsecond\n"}
+                else:
+                    assert data["exit"] == (7 if command == "exit 7" else 0)
             result = "command ok"
+        if word == "cancel-command":
+            seq += 1
+            send(type="request", id=seq, op="shell", command=CANCEL)
+            assert read() == {"type": "cancel", "turn": turn}
+            assert read() == {"type": "response", "id": seq, "error": "Cancelled."}
+            send(type="end", reason="cancelled", turn=turn)
+            continue
         if word == "cancel-approval":
             seq += 1
             send(type="request", id=seq, op="approve", path="choice.txt", content="cancelled")
@@ -111,7 +216,9 @@ def service(path):
 
 
 def child(path):
-    link, _ = modules(path)
+    link, project = modules(path)
+    if os.name != "nt":
+        portable_process(project)
 
     def spawn(cli):
         if os.name == "nt":
@@ -191,13 +298,23 @@ def drive(path, root):
                     assert (ident not in calls) == (u["sessionUpdate"] == "tool_call")
                     assert calls.get(ident) not in ("failed", "completed")
                     calls[ident] = u["status"]
+                    if u["status"] == "in_progress" and kw.get("prompt") == [
+                        {"type": "text", "text": "cancel-command"}
+                    ]:
+                        # Do not cancel before PowerShell has actually started.
+                        deadline = time.monotonic() + 12
+                        while not (folder / "running.txt").exists():
+                            assert time.monotonic() < deadline, "command failed to start"
+                            time.sleep(0.05)
+                        send(method="session/cancel", params={"sessionId": args["sessionId"]})
 
         def prompt(sid, text):
             m, body = request(
                 "session/prompt", sessionId=sid, prompt=[{"type": "text", "text": text}]
             )
             assert "result" in m, m.get("error")
-            assert m["result"]["stopReason"] == ("cancelled" if text == "cancel" else "end_turn")
+            cancelled = text in ("cancel", "cancel-command")
+            assert m["result"]["stopReason"] == ("cancelled" if cancelled else "end_turn")
             return body
 
         try:
@@ -228,22 +345,17 @@ def drive(path, root):
             assert not (folder / "untouched.txt").exists()
             assert "conflict ok" in prompt(a, "conflict")
             assert note.read_text() == "changed elsewhere"
-            if os.name == "nt":
-                assert "command ok" in prompt(a, "command")
-                finished = {
-                    u["rawInput"]["command"]: u for u in events if "rawOutput" in u
-                }
-                failed = finished["exit 7"]
-                assert failed["status"] == "failed" and failed["kind"] == "execute"
-                assert failed["rawOutput"]["exit"] == failed["rawOutput"]["exitCode"] == 7
-                read = finished["Get-Content -LiteralPath note.txt"]
-                assert read["status"] == "completed" and read["rawOutput"]["exitCode"] == 0
-                assert read["rawOutput"]["output"] == "changed elsewhere\n"
-                assert "Get-Content" in read["title"]
-                activity = prompt(a, "/activity")
-                assert "Write-Output denied · Declined." in activity
-                assert "exit 7 · Exit 7" in activity and "changed elsewhere" not in activity
-                assert "Read note.txt" not in activity
+            before = len(approvals)
+            assert "command ok" in prompt(a, "command")
+            activity = prompt(a, "/activity")
+            assert DENY + " · Declined." in activity
+            assert "exit 7 · Exit 7" in activity and "changed elsewhere" not in activity
+            assert "Read note.txt" not in activity
+            assert prompt(a, "cancel-command") == ""
+            check_events(events, approvals[before:], folder)
+            assert prompt(a, "check") == "fixture reply"
+            engine = "Windows PowerShell" if os.name == "nt" else "portable process fixture"
+            print("PASS command boundaries, approvals, failure and in-flight cancellation:", engine)
             assert prompt(a, "cancel") == "started"
             before = len(calls)
             assert prompt(b, "check") == "fixture reply"
@@ -424,6 +536,9 @@ def wire(path):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "emit":
+        emit_fixture(sys.argv[-1])
+        sys.exit(0)
     app = Path(sys.argv[-1]).resolve()
     if sys.argv[1] == "client":
         child(app)
