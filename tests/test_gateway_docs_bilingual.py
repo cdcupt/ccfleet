@@ -297,12 +297,12 @@ def test_guidebook_links_to_verified_windows_setup_and_mac_diagnostics(language)
                 assert any(link.endswith(path) for link in linked.links)
     install, = [code for code in page.pre_codes if "SHA256SUMS.sig" in code]
     assert install.startswith(". {\n") and install.endswith("\n}")
-    assert "/releases/download/windows-v0.2.0" in install
-    assert "/windows-v0.2.0/windows/verify.py" in install
+    assert "/releases/download/windows-v0.2.1" in install
+    assert "/windows-v0.2.1/windows/verify.py" in install
     assert install.index(r'py -3 -I "$folder\verify.py"') < install.index("$LASTEXITCODE")
     assert install.index("Signature verification failed") < install.index("function ccfleet")
     assert install.index("function ccfleet") < install.index("ccfleet doctor --online")
-    app = r"C:\Users\Example\CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz"
+    app = r"C:\Users\Example\CCFleet-Windows-0.2.1\ccfleet-windows-0.2.1.pyz"
     assert f"-I\n{app}\nacp\n--model\nfleet-gemini" in page.pre_codes
     assert (f"-I\n{app}\nhost\nwork-mac\n--cwd\n/Users/example/Projects/demo\n"
             "--map-local\nC:\\Projects\\demo\n--\ngemini\n--acp") in page.pre_codes
@@ -328,7 +328,10 @@ def test_windows_install_and_pairing_prompt_match_in_both_guides(language):
         i for i, code in enumerate(book.pre_codes) if "laptop/install.sh" in code
     )
     for doc in (book, page):
-        assert r'Test-Path "$env:SystemRoot\System32\OpenSSH\ssh-keygen.exe"' in doc.pre_codes[0]
+        for term in ("[Environment]::SystemDirectory", "GetFolderPath('ProgramFiles')",
+                     "'OpenSSH'", "'ssh.exe'", "'ssh-keygen.exe'", "-PathType Leaf"):
+            assert term in doc.pre_codes[0]
+        assert "Program Files" in doc.text
         assert "ccfleet pair gemini" in doc.pre_codes
         assert "Paste your Gemini setup code (hidden):" in doc.text
         assert "public_http" in doc.text and "ccfleet setup" in doc.codes
