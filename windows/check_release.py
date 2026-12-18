@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 ASSET = f"ccfleet-windows-{VERSION}.pyz"
 BASE = f"https://github.com/cdcupt/ccfleet/releases/download/windows-v{VERSION}/"
 
@@ -53,11 +53,12 @@ def check_release(folder, published):
         if data != expected:
             raise RuntimeError(f"Release mismatch for {name}")
         (folder / name).write_bytes(data)
+    verifier = runpy.run_path(str(ROOT / "verify.py"))
     if os.name == "nt":
-        binary = Path(os.environ["SystemRoot"]) / "System32/OpenSSH/ssh-keygen.exe"
+        binary = verifier["openssh_binary"]("ssh-keygen.exe")
     else:
         binary = Path("/usr/bin/ssh-keygen")
-    verify = runpy.run_path(str(ROOT / "verify.py"))["verify"]
+    verify = verifier["verify"]
     if not verify(folder, binary):
         raise RuntimeError("Original signature did not verify")
     print("Public release" if published else "Local build", "verified",

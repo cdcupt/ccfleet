@@ -24,7 +24,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 ORIGIN = "https://ccfleet.io"
 SLOT = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
 MODEL = re.compile(r"[A-Za-z0-9~][A-Za-z0-9_.~-]{0,63}/[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}")
@@ -237,7 +237,21 @@ def claude_binary():
     raise Error("Install native Claude Code for this Windows user first.")
 
 
-def system_binary(name):
+def system_binary(name, *, pair=False):
+    if name in ("OpenSSH/ssh.exe", "OpenSSH/ssh-keygen.exe"):
+        if Path(__file__).is_file():
+            import runpy
+
+            openssh_binary = runpy.run_path(str(Path(__file__).with_name("verify.py")))[
+                "openssh_binary"
+            ]
+        else:
+            from fleet_verify import openssh_binary
+
+        try:
+            return str(openssh_binary(name.split("/")[1], pair=pair))
+        except (AttributeError, OSError):
+            raise Error("Check the OpenSSH client in System32 or Program Files.") from None
     root = Path(os.environ.get("SystemRoot", ""))
     path = root / "System32" / name
     check(root.is_absolute() and path.is_file(), f"Windows component unavailable: {name}")
@@ -552,7 +566,7 @@ def doctor(online):
         result["claude"] = False
     for name, filename in [("ssh", "OpenSSH/ssh.exe"), ("wsl", "wsl.exe")]:
         try:
-            exe = system_binary(filename)
+            exe = system_binary(filename, pair=name == "ssh")
             result[name] = True
             if name == "wsl":
                 p = subprocess.run([exe, "--list", "--quiet"], timeout=10, capture_output=True)

@@ -139,8 +139,8 @@ def pair(cli, replace):
         os.name == "nt" and sys.stdin.isatty() and sys.stderr.isatty(),
         "Pair in an interactive Windows PowerShell terminal.",
     )
-    keygen = cli.system_binary("OpenSSH/ssh-keygen.exe")
-    cli.system_binary("OpenSSH/ssh.exe")
+    keygen = cli.system_binary("OpenSSH/ssh-keygen.exe", pair=True)
+    cli.system_binary("OpenSSH/ssh.exe", pair=True)
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
         try:
@@ -363,7 +363,8 @@ def start(cli):
     require(
         (directory / "known_hosts").read_text("ascii") == "fleet-gemini " + data["host_key"] + "\n"
     )
-    args = command(cli.system_binary("OpenSSH/ssh.exe"), sys.executable, sys.argv[0], data)
+    ssh = cli.system_binary("OpenSSH/ssh.exe", pair=True)
+    args = command(ssh, sys.executable, sys.argv[0], data)
     return subprocess.Popen(
         args,
         cwd=directory,

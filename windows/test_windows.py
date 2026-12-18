@@ -61,12 +61,43 @@ class Windows(unittest.TestCase):
         path.write_bytes(data)
         with zipfile.ZipFile(path) as archive:
             self.assertEqual(archive.namelist(), ["__main__.py", "fleet_acp.py",
-                                                   "gemini.py", "gemini_link.py",
+                                                   "fleet_verify.py", "gemini.py",
+                                                   "gemini_link.py",
                                                    "gemini_project.py"])
             self.assertIsNone(archive.testzip())
         result = subprocess.run([sys.executable, "-I", str(path), "--version"],
                                 capture_output=True, check=True)
         self.assertIn(cli.VERSION.encode(), result.stdout)
+
+    def test_openssh_locations(self):
+        verifier = load("verify")
+        system = self.root / "System32/OpenSSH"
+        standalone = self.root / "Program Files/OpenSSH"
+        for folder in (system, standalone):
+            folder.mkdir(parents=True)
+        with patch.object(verifier, "windows_folders", return_value=[system, standalone]), \
+                patch.object(cli, "__file__", str(self.root / "ccfleet.pyz/__main__.py")), \
+                patch.dict(sys.modules, fleet_verify=verifier), \
+                patch.dict(os.environ, PATH=str(self.root)):
+            (self.root / "ssh.exe").touch()
+            (self.root / "ssh-keygen.exe").touch()
+            with self.assertRaises(cli.Error):
+                cli.system_binary("OpenSSH/ssh.exe")
+            (system / "ssh.exe").touch()
+            (standalone / "ssh-keygen.exe").touch()
+            with self.assertRaises(cli.Error):
+                cli.system_binary("OpenSSH/ssh.exe", pair=True)
+            self.assertEqual(verifier.openssh_binary("ssh-keygen.exe"),
+                             standalone / "ssh-keygen.exe")
+            (standalone / "ssh.exe").touch()
+            for name in ("ssh.exe", "ssh-keygen.exe"):
+                self.assertEqual(cli.system_binary("OpenSSH/" + name, pair=True),
+                                 str(standalone / name))
+                self.assertEqual(verifier.openssh_binary(name), standalone / name)
+            (system / "ssh-keygen.exe").touch()
+            self.assertEqual(verifier.openssh_binary("ssh.exe"), system / "ssh.exe")
+            with self.assertRaises(ValueError):
+                verifier.openssh_binary("../ssh.exe")
 
     def test_gateway_redaction(self):
         with patch.object(cli, "fetch", return_value=status()) as call:

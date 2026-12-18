@@ -15,6 +15,7 @@ def package(root):
         for name, source in [
             ("__main__.py", "ccfleet.py"),
             ("fleet_acp.py", "fleet_acp.py"),
+            ("fleet_verify.py", "verify.py"),
             ("gemini.py", "gemini.py"),
             ("gemini_link.py", "gemini_link.py"),
             ("gemini_project.py", "gemini_project.py"),
@@ -33,7 +34,7 @@ if __name__ == "__main__":
     dest.mkdir(exist_ok=True)
     content = package(Path(__file__).resolve().parent)
     digest = hashlib.sha256(content).hexdigest()
-    filename = "ccfleet-windows-0.2.0.pyz"
+    filename = "ccfleet-windows-0.2.1.pyz"
     with (dest / filename).open("xb") as f:
         f.write(content)
     checksum = f"{digest}  {filename}\n"
