@@ -245,6 +245,18 @@ def t3_gemini() -> str:
              '<p>配对完成后会返回终端。每台 Mac 都有独立的连接，可在 Gemini 页面单独移除。</p>')
         + '<h3>' + label("Set up T3 Code once", "首次配置 T3 Code", inline=True) + '</h3>'
         + t3_provider_steps()
+        + bi(
+            '<p>On the Mac that runs the provider, update to client 0.2.53 or later. '
+            'Send <code>/workspace</code>, <code>/access</code> and <code>/skills</code> '
+            'separately in T3. Two ACP sessions can share a connection if the slot has capacity. '
+            '<a href="/docs/library/docs/public-gateway.html#gemini-checks">Check project skills, '
+            'command access and second sessions</a>.</p>',
+            '<p>在实际启动服务商的 Mac 上更新到 0.2.53 或更高版本。在 T3 里分别发送 '
+            '<code>/workspace</code>、<code>/access</code>、<code>/skills</code>。槽位容量允许时，'
+            '同一连接可运行两个独立的 ACP 会话。'
+            '<a href="/docs/library/docs/public-gateway.html#gemini-checks">'
+            '排查技能、命令授权和第二个会话问题</a>。</p>',
+        )
         + '<h3 id="gemini-project-access">'
         + label("Let Gemini run project commands", "允许 Gemini 运行项目命令", inline=True)
         + '</h3>'
@@ -257,12 +269,13 @@ def t3_gemini() -> str:
         + '<pre><code>ccfleet update\ncd ~\nccfleet gemini --full-access</code></pre>'
         + bi(
             '<p>Read the scope and type <code>ENABLE</code> once. The command saves the grant '
-            'and exits. Use your existing Gemini pairing and provider in T3, the CCFleet '
-            'terminal, Orca Quick Commands, or Herdr desktop and TUI. Open a project normally '
-            'to use it immediately.</p>',
+            'and exits. It applies to T3 ACP and <code>ccfleet gemini --editor</code>, '
+            'including editor sessions in Orca and Herdr. The default <code>ccfleet gemini</code> '
+            'starts native Antigravity (agy), which checks workspace trust separately.</p>',
             '<p>核对授权范围后输入一次 <code>ENABLE</code>。命令保存授权后即退出。'
-            '继续使用已有的 Gemini 配对和服务商，在 T3、CCFleet 终端、Orca Quick Commands '
-            '或 Herdr 桌面版和 TUI 中打开项目即可。</p>',
+            '适用于 T3 ACP 和 <code>ccfleet gemini --editor</code>，包括在 Orca 和 Herdr 里启动的'
+            '编辑器会话。默认的 <code>ccfleet gemini</code> 启动原生 Antigravity（agy），'
+            '它会独立检查工作区信任。</p>',
         )
         + bi(
             '<p>You can also open <code>~</code> in the client and select a project from '
@@ -299,12 +312,12 @@ def t3_gemini() -> str:
         + '<pre><code>ccfleet update\nccfleet gemini --full-access</code></pre>'
         + bi(
             '<p>Check the displayed folder and publishing destination. Type <code>ENABLE</code> '
-            'once to save the grant. When the command returns, run <code>ccfleet gemini</code>, '
+            'once to save the grant. Then run <code>ccfleet gemini --editor</code>, '
             'or open the same project in T3, Orca or Herdr. Use your existing Gemini provider '
             'or terminal command. Pairing is separate.</p>',
             '<p>核对显示的目录和发布目标，输入一次 <code>ENABLE</code> 保存授权。命令结束后，'
-            '运行 <code>ccfleet gemini</code>，或在 T3、Orca、Herdr 中打开同一目录，沿用已配置的 '
-            'Gemini 服务商或终端命令。设备配对是单独的步骤。</p>',
+            '运行 <code>ccfleet gemini --editor</code>，或在 T3、Orca、Herdr 中打开同一目录。'
+            '请沿用原 Gemini 服务商或终端命令。设备配对是单独的步骤。</p>',
         )
         + bi(
             '<p>In a trusted project, Gemini can edit files, run tests, build and make local '

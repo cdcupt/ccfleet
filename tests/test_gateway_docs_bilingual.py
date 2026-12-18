@@ -275,3 +275,41 @@ def test_workbench_presets_match_the_localized_setup(language):
     example, = [block for block in doc.pre_codes if '"ccfleet-gemini"' in block]
     assert json.loads(example) == preset
     assert any(link.endswith("/integrations/herdr/programs.json") for link in doc.links)
+
+
+@pytest.mark.parametrize("language", ["en", "zh"])
+def test_guidebook_links_to_verified_windows_setup_and_mac_diagnostics(language):
+    from ccfleetd import customer_docs
+    from ccfleetd.config import Config
+
+    book = Document(GUIDE.with_name("guidebook.html").read_text())
+    index = Document(bilingual.project_html(GUIDE.with_name("index.html").read_text(),
+                                            language, "/docs/library/docs/index.html"))
+    guide = Document(bilingual.project_html(customer_docs.guide(Config()), language, "/docs/guide"))
+    page = Document(bilingual.project_html(GUIDE.read_text(), language, TARGET))
+    assert "updates" in book.ids
+    for anchor in ("windows", "windows-t3", "gemini-checks", "gemini-subscription"):
+        assert anchor in page.ids
+        path = f"{TARGET}#{anchor}"
+        assert f"/{language}{path}" in book.links
+        if anchor in ("windows", "gemini-checks"):
+            for linked in (index, guide):
+                assert any(link.endswith(path) for link in linked.links)
+    install, = [code for code in page.pre_codes if "SHA256SUMS.sig" in code]
+    assert install.startswith(". {\n") and install.endswith("\n}")
+    assert "/releases/download/windows-v0.1.0" in install
+    assert "/windows-v0.1.0/windows/verify.py" in install
+    assert install.index(r'py -3 -I "$folder\verify.py"') < install.index("$LASTEXITCODE")
+    assert install.index("Signature verification failed") < install.index("function ccfleet")
+    assert install.index("function ccfleet") < install.index("ccfleet doctor --online")
+    app = r"C:\Users\Example\CCFleet-Windows-0.1.0\ccfleet-windows-0.1.0.pyz"
+    assert f"-I\n{app}\nacp\n--model\nfleet-gemini" in page.pre_codes
+    assert (f"-I\n{app}\nhost\nwork-mac\n--cwd\n/Users/example/Projects/demo\n"
+            "--map-local\nC:\\Projects\\demo\n--\ngemini\n--acp") in page.pre_codes
+    assert "/workspace\n/workspace ~/Projects/demo\n/access\n/skills" in page.pre_codes
+    for term in ("0.2.53", "skills/ai-commit/SKILL.md", "ccfleet gemini --editor",
+                 "This folder is unavailable for full access", "Denied by user", "agy"):
+        assert term in page.text
+    for term in (("API charges", "No files are synchronized", "workspace trust")
+                 if language == "en" else ("单独计费", "不会自动同步", "工作区信任")):
+        assert term in page.text
