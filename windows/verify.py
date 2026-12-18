@@ -9,7 +9,7 @@ from pathlib import Path
 
 PUBLIC = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJAfp/o543ltpXhS4vumv2mParGmmLV8mQ42xW9usGhn'  # noqa: E501
 PRINCIPAL = 'ccfleet'
-ASSET = "ccfleet-windows-0.1.0.pyz"
+ASSET = "ccfleet-windows-0.2.0.pyz"
 
 
 def verify(folder, executable):
@@ -25,10 +25,15 @@ def verify(folder, executable):
     with tempfile.TemporaryDirectory() as tmp:
         names = Path(tmp) / "allowed_signers"
         names.write_bytes(f'{PRINCIPAL} namespaces="ccfleet-release" {PUBLIC}\n'.encode())
-        result = subprocess.run(
-            [str(executable), "-Y", "verify", "-f", str(names), "-I", PRINCIPAL,
-             "-n", "ccfleet-release", "-s", str(sig)], input=sums, timeout=15,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Some Windows OpenSSH builds hang when verifying from a Python stdin pipe.
+        # Give the verifier a regular file containing the exact bytes compared above.
+        manifest = Path(tmp) / "checksums"
+        manifest.write_bytes(sums)
+        with manifest.open("rb") as stream:
+            result = subprocess.run(
+                [str(executable), "-Y", "verify", "-f", str(names), "-I", PRINCIPAL,
+                 "-n", "ccfleet-release", "-s", str(sig)], stdin=stream, timeout=15,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return result.returncode == 0
 
 

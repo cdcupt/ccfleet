@@ -24,7 +24,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 ORIGIN = "https://ccfleet.io"
 SLOT = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
 MODEL = re.compile(r"[A-Za-z0-9~][A-Za-z0-9_.~-]{0,63}/[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}")
@@ -571,9 +571,16 @@ def doctor(online):
 def parser():
     cli = argparse.ArgumentParser(
         prog="ccfleet", allow_abbrev=False,
-        description="CC Fleet for Windows. Use the native HTTPS gateway or a named backend.")
+        description="CC Fleet for Windows. Pair Gemini for local projects or use a Fleet gateway.")
     cli.add_argument("-v", "--version", action="version", version="CC Fleet Windows " + VERSION)
     sub = cli.add_subparsers(dest="command", required=True)
+    pair = sub.add_parser("pair", help="Pair this Windows user with Fleet Gemini")
+    pair.add_argument("provider", choices=["gemini"])
+    pair.add_argument("--replace", action="store_true")
+    gemini = sub.add_parser("gemini", help="Use Gemini on a local Windows project")
+    modes = gemini.add_mutually_exclusive_group()
+    modes.add_argument("--acp", action="store_true", help="Start a T3 ACP provider on stdio")
+    modes.add_argument("--editor", action="store_true", help="Use the local interactive editor")
     for name in ("wsl", "host"):
         p = sub.add_parser(name, help="Run the installed Linux client in WSL" if name == "wsl"
                            else "Run a paired client on a trusted SSH host")
@@ -632,8 +639,18 @@ def parser():
 
 
 def run(argv):
-    args = parser().parse_args(argv)
+    check(not any(re.search(r"(?:agy1-|ccf_(?:pair|enroll|dev)_)", arg, re.I) for arg in argv),
+          "Keep codes out of command arguments. Use ccfleet pair gemini in PowerShell.")
+    if argv[:1] == ["gemini"] and "--full-access" in argv:
+        raise Error("Windows asks before each edit or command. Use /access in a project.")
+    if len(argv) == 2 and argv[0] == "_gemini_proxy":
+        args = argparse.Namespace(command=argv[0], device=argv[1])
+    else:
+        args = parser().parse_args(argv)
     action = args.command
+    if action in ("pair", "gemini", "_gemini_proxy"):
+        import gemini
+        return gemini.run(sys.modules[__name__], args)
     if action == "version":
         print("CC Fleet Windows " + VERSION)
         return 0

@@ -1,33 +1,71 @@
-# CC Fleet for Windows 0.1.0
+# CC Fleet for Windows 0.2.0
 
-Use native Windows Claude Code in a local project through an existing Fleet HTTPS gateway. The portable Python app also supports Fleet OpenRouter and a text-only ACP provider for explicitly enabled, separately billed Gemini and GPT API models. Windows runs the client. A private Antigravity subscription still runs on a paired Mac.
+Pair Gemini directly in PowerShell and open a Windows project in your terminal or in T3. File access, project skills and approved commands use that project on Windows. Fleet runs the subscription service. You do not need a Mac, WSL, a mapped directory or an SSH account. The app uses Windows OpenSSH internally through the Fleet broker.
+
+Claude Code, OpenRouter and separately billed text-only API chat have their own gateway setup.
 
 ## Get the portable app
 
-Use Windows 11 x64, Python 3.9 or later with the Python launcher and Windows OpenSSH with signature verification. Native Claude Code is required for Claude and OpenRouter. The client recognizes the default user install and the npm package under the current user's roaming profile. There is no installer, administrator prompt, PATH edit or automatic update.
+Use Windows 11 x64, Python 3.9 or later with the Python launcher and the Windows OpenSSH Client with SSH signature verification. Native Claude Code is required for Claude and OpenRouter. The client recognizes the default user install and the npm package under the current user's roaming profile. There is no installer, administrator prompt, PATH edit or automatic update.
 
-Get the three assets from [the Windows release](https://github.com/cdcupt/ccfleet/releases/tag/windows-v0.1.0). Fetch the verifier from this repository at the same version. Use a new folder. The first verification trusts the repository's HTTPS distribution of the verifier and its pinned public key.
+Get the three assets from [the Windows release](https://github.com/cdcupt/ccfleet/releases/tag/windows-v0.2.0). Fetch the verifier from this repository at the same version. Use a new folder. The first verification trusts the repository's HTTPS distribution of the verifier and its pinned public key.
 
 ```powershell
-$folder = Join-Path $HOME 'CCFleet-Windows-0.1.0'
-if (Test-Path $folder) { throw 'Choose an empty folder for this version.' }
-New-Item -ItemType Directory -Path $folder -ErrorAction Stop | Out-Null
-$source = 'https://github.com/cdcupt/ccfleet/releases/download/windows-v0.1.0'
-foreach ($file in 'ccfleet-windows-0.1.0.pyz', 'SHA256SUMS', 'SHA256SUMS.sig') {
-    Invoke-WebRequest -UseBasicParsing "$source/$file" -OutFile (Join-Path $folder $file) -ErrorAction Stop
+. {
+    $folder = Join-Path $HOME 'CCFleet-Windows-0.2.0'
+    if (Test-Path $folder) { throw 'Choose an empty folder for this version.' }
+    New-Item -ItemType Directory -Path $folder -ErrorAction Stop | Out-Null
+    $source = 'https://github.com/cdcupt/ccfleet/releases/download/windows-v0.2.0'
+    foreach ($file in 'ccfleet-windows-0.2.0.pyz', 'SHA256SUMS', 'SHA256SUMS.sig') {
+        Invoke-WebRequest -UseBasicParsing "$source/$file" -OutFile (Join-Path $folder $file) -ErrorAction Stop
+    }
+    $verify = 'https://raw.githubusercontent.com/cdcupt/ccfleet/windows-v0.2.0/windows/verify.py'
+    Invoke-WebRequest -UseBasicParsing $verify -OutFile (Join-Path $folder 'verify.py') -ErrorAction Stop
+    py -3 -I "$folder\verify.py"
+    if (-not $? -or $LASTEXITCODE -ne 0) { throw 'Stop. Signature verification failed.' }
+    function ccfleet { py -3 -I "$HOME\CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz" @args }
+    ccfleet --version
+    ccfleet doctor --online
 }
-$verify = 'https://raw.githubusercontent.com/cdcupt/ccfleet/windows-v0.1.0/windows/verify.py'
-Invoke-WebRequest -UseBasicParsing $verify -OutFile (Join-Path $folder 'verify.py') -ErrorAction Stop
-py -3 -I "$folder\verify.py"
-if ($LASTEXITCODE -ne 0) { throw 'Stop. Signature verification failed.' }
-function ccfleet { py -3 -I "$HOME\CCFleet-Windows-0.1.0\ccfleet-windows-0.1.0.pyz" @args }
-ccfleet --version
-ccfleet doctor --online
 ```
 
-This PowerShell function lasts for the current terminal. Reuse the function line in future sessions. For another folder, adjust the function path. Keep the previous verified folder when upgrading. To roll back, point the function at the earlier verified application. Windows has its own release line. The signed Linux and Mac update channel stays separate.
+This PowerShell function lasts for the current terminal. Run the function line again in each new terminal. If the verifier fails, stop and do not launch the download. For another folder, adjust the function path. Keep the previous verified folder when upgrading. To roll back, point the function at the earlier verified application. Windows has its own release line. The signed Linux and Mac update channel stays separate.
 
-## Use Windows projects
+## Pair Gemini on Windows
+
+Confirm the version reads `CC Fleet Windows 0.2.0`. Get a fresh Gemini setup code from the subscription page or the person who assigned your access. In an interactive PowerShell terminal run the first command, paste the entire code at the hidden prompt and press Enter. Never paste it into chat, a command argument or T3. Use an existing local project folder in place of the example.
+
+```powershell
+ccfleet pair gemini
+Set-Location 'C:\Projects\demo'
+ccfleet gemini
+```
+
+Use `/workspace` to check the folder, `/access` for the permissions offered by this service, `/skills` to list project skills and `/model` to list offered models. Invoke `skills/ai-commit/SKILL.md` with `$ai-commit` in the conversation. Type `/exit` to leave. To switch folders, start a new conversation in the other folder. Pairing saves a user-bound DPAPI profile and an OpenSSH device identity under `%LOCALAPPDATA%\CCFleet\Windows`. Use `ccfleet pair gemini --replace` only when replacing a pairing. The previous device stays registered until retired separately.
+
+### T3 on the same Windows computer
+
+Run these commands in the terminal where you defined the function. Copy the first result into the local ACP provider's executable field. Use the second result as the app path. T3 must launch the provider under the paired Windows account.
+
+```powershell
+py -3 -I -c "import sys; print(sys.executable)"
+Join-Path $HOME 'CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz'
+```
+
+Pass four separate arguments, replacing the example path with the second result.
+
+```text
+-I
+C:\Users\Example\CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz
+gemini
+--acp
+```
+
+Open a trusted project on a fixed local drive. Start a new thread and check `/workspace`. Home, system folders, junctions and network paths are unsuitable for project tools. Up to two independent threads can run when the subscription has capacity. If busy, keep the existing thread open and retry later.
+
+Gemini can read ordinary project files. Each edit, folder creation, test and supported PowerShell command requires approval. Commands run as your Windows user and can access files beyond the folder. Review the command first. Windows has no persistent `--full-access` grant. Prompts, file content and command output can reach Fleet and Gemini. Keep sensitive data out. The provider emits ACP tool calls and updates for local work, including the proposed command, approval status, output and exit code. The editor decides which details to display. Private model reasoning is unavailable. There is no automatic API fallback.
+
+## Claude Code and OpenRouter
 
 In [Your slots](https://ccfleet.io/account), choose a Fleet gateway connection for your own slots. Run `ccfleet setup` in an interactive Windows terminal. Supply the Fleet connection key at the hidden prompt. Keep pairing codes and provider credentials out of this prompt. Setup checks the route and saves the validated connection using Windows current-user DPAPI under `%LOCALAPPDATA%\CCFleet\Windows`. The two provider profiles are separate. Setup replaces the matching local profile. Removing or replacing a local profile does not revoke a key on the service.
 
@@ -48,13 +86,13 @@ Use an ID from `list`. It shows the gateway selection. Add `--slot ID` to pin on
 
 For OpenRouter, use `ccfleet setup --openrouter` with a separate Fleet OpenRouter connection, then `ccfleet openrouter --check` or `ccfleet openrouter-images --check`. Launch with `--model vendor/model`. Usage may incur balance charges. Existing integrations can provide the matching `CCFLEET_GATEWAY_TOKEN` or `CCFLEET_OPENROUTER_TOKEN` through a trusted process environment instead of saving it. Keep keys out of command arguments, source control and logs.
 
-## T3 and Gemini
+## Optional API chat and existing remote projects
 
 **API chat on Windows** uses an explicit API model grant on the gateway. Check `ccfleet status` for `api_models`. In T3's local ACP provider, set the command to the absolute Python executable and pass the following as distinct arguments. Replace the example path and choose an offered model. Configure the same Windows account that ran setup.
 
 ```text
 -I
-C:\Users\Example\CCFleet-Windows-0.1.0\ccfleet-windows-0.1.0.pyz
+C:\Users\Example\CCFleet-Windows-0.2.0\ccfleet-windows-0.2.0.pyz
 acp
 --model
 fleet-gemini
@@ -62,7 +100,7 @@ fleet-gemini
 
 `fleet-gpt` is also supported when offered. This route may incur API charges. It accepts plain text, keeps two independent conversation histories in memory and rejects automatic model changes. It has no file, skill, shell, image or MCP access. `/workspace` and `/access` are local status commands. Cancellation stops waiting locally. An already submitted request can still incur charges.
 
-**Private Mac subscription** uses an existing trusted SSH alias and the paired Mac's signed client. The target must already have a verified host key and noninteractive SSH access. Use a Mac you control. No host is selected automatically. For a terminal session, use this command.
+**Optional remote Mac project** uses an existing trusted SSH alias and the paired Mac's signed client. The target must already have a verified host key and noninteractive SSH access. Use a Mac you control. No host is selected automatically. For a terminal session, use this command.
 
 ```powershell
 ccfleet host work-mac --cwd /Users/example/Projects/demo -- gemini --editor
@@ -90,7 +128,7 @@ The Mac route retains that client's model controls, project skills, approvals, s
 |---|---|
 | Local Claude, interactive sessions, continuation, plan mode, print, slot choice and API models | Native Windows gateway |
 | Fleet OpenRouter text and image input | Native Windows gateway with the matching Fleet connection |
-| Pairing, SSH bridge, remote terminal, named remote sessions, inventory search and account-specific setup | Use the installed signed client in WSL or on a trusted host |
+| Legacy host pairing, SSH bridge, remote terminal, named remote sessions, inventory search and account-specific setup | Use the installed signed client in WSL or on a trusted host |
 | Snapshots, live folders, background jobs, MCP, preferences, diagnostics and app launchers | Use the signed client on the machine that owns the project, history and tools |
 | Windows host acting as a Fleet worker, Windows-native Mac sandbox or Finder launcher | Unavailable in this client release |
 
@@ -103,7 +141,8 @@ From the source root, run the following with a fresh output folder. Only the app
 ```powershell
 py -3 -I windows\test_windows.py
 py -3 -I windows\build.py dist
-py -3 -I windows\test_acp.py dist\ccfleet-windows-0.1.0.pyz
+py -3 -I windows\test_acp.py dist\ccfleet-windows-0.2.0.pyz
+py -3 -I windows\test_gemini.py dist\ccfleet-windows-0.2.0.pyz
 py -3 -I windows\local_messages.py
 ```
 
