@@ -23,7 +23,7 @@ from .render import _quota_panel
 from .usersite import NAV, Viewer, _shell, public_usage_panel
 
 #: When these pages last changed in substance. Change it with the words.
-DOCS_UPDATED = "2026-12-16"
+DOCS_UPDATED = "2026-12-17"
 
 DOCS_CSS = """
 /* A docs page's title block. */
@@ -1873,6 +1873,14 @@ def _first_install() -> str:
         '<section class="card" id="install"><h2 id="t3-install">'
         + label("Install CC Fleet on your computer", "在自己的电脑上安装 CC Fleet", inline=True)
         + '</h2>'
+        + bi(
+            '<p>Using Windows 11? <a href="/docs/library/docs/public-gateway.html#windows">'
+            'Get the portable Windows client</a> for PowerShell, Claude Code and T3. '
+            'The Terminal steps below are for Mac.</p>',
+            '<p>使用 Windows 11？请看<a href="/docs/library/docs/public-gateway.html#windows">'
+            'Windows 便携版的下载、验签与使用步骤</a>，包括 PowerShell、Claude Code 和 T3 配置。'
+            '下面的终端步骤适用于 Mac。</p>',
+        )
         + bi(
             '<p><strong>Claude Code</strong> users can go straight to '
             '<a href="#setup">install and connect Claude</a>. That installer includes '

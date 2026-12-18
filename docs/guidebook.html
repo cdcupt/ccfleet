@@ -38,6 +38,25 @@ summary{cursor:pointer;padding-block:10px;font-weight:600}
 </style>
 </head>
 <body><main class="wrap">
+<section class="card" id="updates">
+<p class="eyebrow">CC Fleet Guidebook · 2026-12-17</p>
+<p lang="en">Current setup guides appear first. The <a href="#historical-guidebook">Historical hosted-terminal guidebook</a> below describes an earlier service.</p>
+<h2 lang="zh-Hans">Gemini 更新与 Windows 使用指南</h2>
+<div lang="zh-Hans">
+<p><strong>Mac 0.2.53 · T3 Code</strong> 在启动服务商的 Mac 上运行 <code>ccfleet update</code>，再用 <code>ccfleet --version</code> 核对版本。客户端支持同一连接上两个独立会话，实际并发取决于配对槽位。第二个启动失败时，请保留原会话。</p>
+<p>在 T3 中分别发送 <code>/workspace</code>、<code>/access</code>、<code>/skills</code>，检查项目根目录、命令能力和授权、项目技能。技能来自项目内的 <code>skills/&lt;name&gt;/SKILL.md</code>。<code>--full-access</code> 为编辑器和 ACP 保存项目授权。原生 agy 另行确认工作区信任。</p>
+<p><a href="/zh/docs/library/docs/public-gateway.html#gemini-checks">排查目录不可用、命令被拒和第二个会话</a> · <a href="/zh/docs/library/docs/public-gateway.html#gemini-subscription">首次配对与 T3 设置</a></p>
+<p><strong>Windows 0.1.0</strong> 下载验签后，在 PowerShell 中使用 <code>ccfleet</code>。可用 Claude Code 编辑 Windows 项目。T3 的 API 文字聊天可能单独计费，无法读写文件。转接 Mac 订阅时实际修改 Mac 上的副本，两端不会自动同步。</p>
+<p><a href="/zh/docs/library/docs/public-gateway.html#windows">下载、验签和启动 Windows 客户端</a> · <a href="/zh/docs/library/docs/public-gateway.html#windows-t3">Windows 的两种 T3 配置</a></p>
+</div>
+<details lang="en"><summary>English · Gemini in T3 and Windows setup</summary>
+<p><strong>Mac 0.2.53.</strong> Run <code>ccfleet update</code> and <code>ccfleet --version</code> on the Mac running the provider. Two ACP sessions can share a connection if the slot has capacity. Keep the first session open if the second fails.</p>
+<p>Send <code>/workspace</code>, <code>/access</code> and <code>/skills</code> separately to check the root, command access and project skills in <code>skills/&lt;name&gt;/SKILL.md</code>. The <code>--full-access</code> grant covers editor and ACP projects. Native agy can ask for workspace trust separately.</p>
+<p><a href="/en/docs/library/docs/public-gateway.html#gemini-checks">Check folders, commands and second sessions</a> · <a href="/en/docs/library/docs/public-gateway.html#gemini-subscription">Pair and configure T3</a></p>
+<p><strong>Windows 0.1.0.</strong> Verify the portable client and run <code>ccfleet</code> in PowerShell. Claude Code works on Windows files. T3 API text chat can cost extra and cannot access files. The subscription route edits the Mac copy without syncing it.</p>
+<p><a href="/en/docs/library/docs/public-gateway.html#windows">Download, verify and run on Windows</a> · <a href="/en/docs/library/docs/public-gateway.html#windows-t3">Two T3 configurations for Windows</a></p>
+</details>
+</section>
 <section class="card" id="install">
 <h2>Install CC Fleet on your computer</h2>
 <p>For Claude Code, follow <a href="https://ccfleet.io/en/docs/guide#setup">the Claude installer and pairing steps</a>. That installer includes CC Fleet.</p>
