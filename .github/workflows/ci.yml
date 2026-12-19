@@ -27,6 +27,11 @@ jobs:
         if: matrix.python-version == '3.12'
         run: python -m pip install -r node/api-model-requirements.txt
       - run: ruff check .
+      - name: Exercise portable ACP cancellation faults
+        if: matrix.python-version == '3.12'
+        run: |
+          python -I windows/build.py "$RUNNER_TEMP/ccfleet-cancel"
+          python -I windows/test_cancel_probe.py "$RUNNER_TEMP/ccfleet-cancel/ccfleet-windows-0.2.3.pyz"
       - run: pytest -q --cov --cov-report=term-missing --cov-fail-under=80
 
   shell:
@@ -116,6 +121,25 @@ jobs:
           python-version: "3.13"
       - run: python -I windows/test_windows.py
       - run: python -I windows/build.py dist
-      - run: python -I windows/test_acp.py dist/ccfleet-windows-0.2.2.pyz
-      - run: python -I windows/test_gemini.py dist/ccfleet-windows-0.2.2.pyz
-      - run: python -I dist/ccfleet-windows-0.2.2.pyz --version
+      - name: Check the candidate, Windows tools and cross-process DPAPI
+        id: native_check
+        run: python -I windows/test_native.py --require-windows dist/ccfleet-windows-0.2.3.pyz
+      - name: Check ACP transport
+        if: ${{ !cancelled() && steps.native_check.outcome == 'success' }}
+        run: python -I windows/test_acp.py dist/ccfleet-windows-0.2.3.pyz
+      - name: Exercise Gemini commands and cancellation
+        if: ${{ !cancelled() && steps.native_check.outcome == 'success' }}
+        run: python -I windows/test_gemini.py dist/ccfleet-windows-0.2.3.pyz
+      - name: Check Windows command jobs and cancellation diagnostics
+        if: ${{ !cancelled() && steps.native_check.outcome == 'success' }}
+        run: python -I windows/test_cancel_probe.py dist/ccfleet-windows-0.2.3.pyz
+      - name: Check concurrent sessions and failed opens
+        if: ${{ !cancelled() && steps.native_check.outcome == 'success' }}
+        run: python -I windows/test_sessions.py dist/ccfleet-windows-0.2.3.pyz
+      - name: Check worker lifecycle
+        if: ${{ !cancelled() && steps.native_check.outcome == 'success' }}
+        run: python -I windows/test_lifecycle.py dist/ccfleet-windows-0.2.3.pyz
+      - name: Wait for real ACP startup timeout while another session stays responsive
+        if: ${{ !cancelled() && steps.native_check.outcome == 'success' }}
+        timeout-minutes: 3
+        run: python -I windows/test_lifecycle.py --deadline dist/ccfleet-windows-0.2.3.pyz

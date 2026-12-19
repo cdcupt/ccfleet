@@ -125,10 +125,31 @@ def register(code, pub):
 def profile(cli):
     raw = cli.saved(PROFILE)
     require(raw, "Run ccfleet pair gemini in PowerShell first.")
-    obj = decode(cli.protected(raw, decrypt=True))
+    try:
+        obj = decode(cli.protected(raw, decrypt=True))
+    except cli.Error:
+        raise Problem(
+            "Windows could not unlock the pairing. Use the same signed-in Windows user "
+            "and check the local profile before pairing again."
+        ) from None
     folder = obj.get("folder")
     require(isinstance(folder, str) and re.fullmatch("gemini-[a-f0-9]{32}", folder))
     return validate(obj), cli.state(folder)
+
+
+def check_protection(cli):
+    # Check the current logon context before asking for a one-time code.
+    probe = b"CC Fleet local pairing check"
+    try:
+        protected = cli.protected(probe)
+        if cli.protected(protected, decrypt=True) == probe:
+            return
+    except cli.Error:
+        pass
+    raise Problem(
+        "Windows cannot protect this profile. No setup code was requested. "
+        "Try PowerShell in your signed-in Windows desktop session."
+    )
 
 
 def pair(cli, replace):
@@ -139,6 +160,7 @@ def pair(cli, replace):
         os.name == "nt" and sys.stdin.isatty() and sys.stderr.isatty(),
         "Pair in an interactive Windows PowerShell terminal.",
     )
+    check_protection(cli)
     keygen = cli.system_binary("OpenSSH/ssh-keygen.exe", pair=True)
     cli.system_binary("OpenSSH/ssh.exe", pair=True)
     with warnings.catch_warnings():
@@ -427,10 +449,15 @@ class Link:
             self.process.stdin.write(packet(msg))
             self.process.stdin.flush()
 
-    def get(self, timeout=920):
+    def get(self, timeout=920, *, opening=False):
         try:
             msg = self.events.get(timeout=timeout)
         except queue.Empty:
+            if opening:
+                raise Problem(
+                    "Gemini session startup timed out. Keep any working thread open "
+                    "and retry the new thread later."
+                ) from None
             raise Problem("The Gemini service timed out. No prompt was replayed.") from None
         require(msg is not None, "Fleet connection closed. Check pairing and slot availability.")
         if msg.get("type") == "error":
