@@ -69,7 +69,7 @@ def shell_boundary(link):
     cli = mock.Mock()
     cli.Error = RuntimeError
     cli.system_binary.side_effect = cli.Error("PowerShell unavailable")
-    with mock.patch.object(project.subprocess, "Popen") as popen:
+    with mock.patch.object(project, "command_process") as popen:
         try:
             project.run_command(cli, Path.cwd(), "fixture", lambda: False)
         except link.Problem as exc:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import queue
 import subprocess
 import sys
@@ -26,6 +27,56 @@ COMMAND = (
 
 class ProbeError(AssertionError):
     """Fixed diagnostic categories only. Never include paths, command output or protocol data."""
+
+
+def failure_label(exc):
+    """Only return allowlisted categories, never exception strings or tool data."""
+    if isinstance(exc, ProbeError):
+        for label in (
+            "approval timed out",
+            "progress timed out",
+            "ACP stream closed",
+            "project sentinel missing",
+            "marker write failed",
+            "command exited before cancellation",
+            "process creation failed",
+            "creating process",
+            "before process creation",
+            "in command runner before spawn",
+            "incorrect command marker",
+            "late command marker",
+            "access denied observed",
+            "process created / ready marker timed out",
+            "command exited / ready marker timed out",
+            "cancel acknowledgement timed out",
+            "cancellation or process exit unconfirmed",
+            "unexpected command approval",
+            "forced test child shutdown",
+            "test cleanup failed",
+        ):
+            if label in str(exc):
+                return label
+        return "ACP probe failure"
+    if isinstance(exc, PermissionError) and getattr(exc, "winerror", None) == 32:
+        return "Windows sharing violation"
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "subprocess timed out"
+    return "test failure"
+
+
+def report_failure(phase, exc):
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    frame = exc.__traceback__
+    line = 1
+    while frame:
+        if Path(frame.tb_frame.f_code.co_filename).name == "test_gemini.py":
+            line = frame.tb_lineno
+        frame = frame.tb_next
+    print(
+        f"::error file=windows/test_gemini.py,line={line}::{phase} / {failure_label(exc)}",
+        flush=True,
+    )
 
 
 class Inbox:

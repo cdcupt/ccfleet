@@ -8,9 +8,12 @@ import os
 import runpy
 import subprocess
 import sys
+import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 fixture = runpy.run_path(str(Path(__file__).with_name("test_gemini.py")))
@@ -56,6 +59,18 @@ class DiagnosticTests(unittest.TestCase):
         self.progress()
         with self.assertRaisesRegex(probe.ProbeError, "duplicate command start"):
             self.progress()
+
+    def test_failure_annotation_is_redacted(self):
+        output = io.StringIO()
+        err = probe.ProbeError("process created / ready marker timed out\n::error::private")
+        with mock.patch.dict(os.environ, GITHUB_ACTIONS="true"), contextlib.redirect_stdout(output):
+            probe.report_failure("ACP", err)
+        self.assertEqual(
+            output.getvalue(),
+            "::error file=windows/test_gemini.py,line=1::ACP / "
+            "process created / ready marker timed out\n",
+        )
+        self.assertEqual(probe.failure_label(Exception("private")), "test failure")
 
     def test_pre_launch_failure(self):
         self.watch.approve(self.approval)
@@ -173,6 +188,80 @@ class DiagnosticTests(unittest.TestCase):
             probe.reap(proc)
         proc.kill.assert_called_once_with()
         self.assertEqual(proc.wait.call_count, 2)
+
+
+@unittest.skipUnless(os.name == "nt", "Native Windows command jobs only")
+class WindowsCommandTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        _, cls.project = fixture["modules"](APP)
+        cls.cli = SimpleNamespace(**runpy.run_path(str(APP), run_name="fixture"))
+
+    def test_shell_environment(self):
+        with probe.workspace() as root, mock.patch.dict(os.environ, FLEET_TEST_CANARY="fixture"):
+            result = self.project.run_command(
+                self.cli,
+                root,
+                r"if ($env:FLEET_TEST_CANARY) { exit 70 }; "
+                r"& ($env:SystemRoot + '\System32\OpenSSH\ssh.exe') -V; exit $LASTEXITCODE",
+                lambda: False,
+            )
+            self.assertEqual(result["exit"], 0)
+            self.assertIn("OpenSSH", result["output"])
+
+    def test_cancel_one_tree_only(self):
+        # The shell's child inherits stdout. If it survives cancellation it can
+        # keep the client's pipe blocked AND modify the project after cancel.
+        with probe.workspace() as root:
+            first, second = root / "first", root / "second"
+            for folder in (first, second):
+                folder.mkdir()
+                (folder / "task.py").write_text(
+                    "import time\nfrom pathlib import Path\n"
+                    "Path('started').touch()\n"
+                    "for _ in range(300):\n"
+                    "    if Path('release').is_file(): break\n"
+                    "    time.sleep(.05)\n"
+                    "Path('finished').touch()\n"
+                )
+            command = "& '" + sys.executable.replace("'", "''") + "' -IB task.py"
+            stop = threading.Event()
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                a = pool.submit(self.project.run_command, self.cli, first, command, stop.is_set)
+                b = pool.submit(self.project.run_command, self.cli, second, command, lambda: False)
+                try:
+                    deadline = time.monotonic() + probe.START_LIMIT
+                    while not all((d / "started").exists() for d in (first, second)):
+                        self.assertLess(
+                            time.monotonic(), deadline, "external command did not start"
+                        )
+                        time.sleep(0.05)
+                    self.assertFalse(a.done() or b.done())
+                    stop.set()
+                    with self.assertRaisesRegex(self.project.Problem, "cancelled"):
+                        a.result(timeout=probe.CANCEL_LIMIT)
+                    self.assertFalse(b.done())
+                finally:
+                    for folder in (first, second):
+                        (folder / "release").touch()
+                self.assertEqual(b.result(timeout=6)["exit"], 0)
+            self.assertTrue((second / "finished").exists())
+            self.assertFalse((first / "finished").exists())
+
+    def test_assignment_failure_runs_no_command(self):
+        with probe.workspace() as root:
+            kernel = mock.Mock()
+            kernel.CreateJobObjectW.return_value = 1
+            kernel.AssignProcessToJobObject.return_value = 0
+            with mock.patch.object(self.project.ctypes, "WinDLL", return_value=kernel):
+                with self.assertRaisesRegex(self.project.Problem, "attach"):
+                    with self.project.command_process(
+                        [sys.executable, "-IB", "-c", "open('unexpected', 'w').close()"],
+                        cwd=root,
+                    ):
+                        self.fail("unmanaged launcher started")
+            kernel.CloseHandle.assert_called_once_with(1)
+            self.assertFalse((root / "unexpected").exists())
 
 
 @unittest.skipIf(os.name == "nt", "Fault injection is confined to the portable fixture")

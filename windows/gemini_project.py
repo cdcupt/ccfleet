@@ -9,6 +9,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -139,6 +140,58 @@ def snapshot(p):
         return data.decode(), hashlib.sha256(data).digest()
 
 
+# The launcher waits for the parent to assign its existing process handle to the
+# command's job. No PowerShell or project code runs until that step succeeds.
+# Only the fixed launcher is Python source. PowerShell receives the original argv.
+_LAUNCHER = (
+    "import subprocess, sys\n"
+    "if sys.stdin.buffer.read(1) != b'1': sys.exit(125)\n"
+    "sys.exit(subprocess.call(sys.argv[1:], stdin=subprocess.DEVNULL))\n"
+)
+
+
+@contextlib.contextmanager
+def command_process(argv, **kwargs):
+    """Own just this command tree. Never enumerate processes or kill by name."""
+    if os.name != "nt":
+        with subprocess.Popen(argv, stdin=subprocess.DEVNULL, **kwargs) as proc:
+            try:
+                yield proc
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+        return
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True, winmode=0x800)
+    handle = ctypes.c_void_p
+    kernel.CreateJobObjectW.argtypes = [handle, ctypes.c_wchar_p]
+    kernel.CreateJobObjectW.restype = handle
+    kernel.AssignProcessToJobObject.argtypes = [handle, handle]
+    kernel.TerminateJobObject.argtypes = [handle, ctypes.c_uint]
+    kernel.CloseHandle.argtypes = [handle]
+    job = kernel.CreateJobObjectW(None, None)
+    require(job, "Could not create an isolated command job.")
+    try:
+        args = [sys.executable, "-ISB", "-c", _LAUNCHER, *argv]
+        with subprocess.Popen(args, stdin=subprocess.PIPE, **kwargs) as proc:
+            # CPython's Windows Popen owns this exact native handle until exit.
+            native = getattr(proc, "_handle", None)
+            if native is None or not kernel.AssignProcessToJobObject(job, int(native)):
+                proc.kill()
+                raise Problem("Could not attach the Windows command job.")
+            try:
+                proc.stdin.write(b"1")
+                proc.stdin.close()
+                yield proc
+            except BaseException:
+                # Close inherited stdout handles before Popen waits on its pipe reader.
+                if not kernel.TerminateJobObject(job, 1) and proc.poll() is None:
+                    proc.kill()
+                raise
+    finally:
+        kernel.CloseHandle(job)
+
+
 def run_command(cli, root, command, cancelled):
     """Only called after explicit local approval. This is a user process, not a sandbox."""
     try:
@@ -162,16 +215,16 @@ def run_command(cli, root, command, cancelled):
             "TMP",
             "SYSTEMDRIVE",
             "APPDATA",
+            "PROGRAMDATA",
             "PROGRAMFILES",
             "PROGRAMFILES(X86)",
         }
     }
     require(not cancelled())
-    with subprocess.Popen(
+    with command_process(
         [ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command],
         cwd=root,
         env=env,
-        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     ) as proc:
@@ -189,7 +242,6 @@ def run_command(cli, root, command, cancelled):
         end = time.monotonic() + 120
         while proc.poll() is None:
             if cancelled() or time.monotonic() > end:
-                proc.kill()
                 raise Problem("Local command cancelled or timed out.")
             time.sleep(0.05)
         reader.join(timeout=2)

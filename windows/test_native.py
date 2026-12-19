@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 # Independent of the unsigned checksum produced by build.py.
-EXPECTED = "74fb34f1fccd3519646e4a79ac2525b5a09297a90c83810d0268b401e055ae97"
+EXPECTED = "d506b64e414bf147121b6b2e441227cf6fb8facc72f606969ddf8c86b6694de5"
 VERSION = "CC Fleet Windows 0.2.3"
 PROBE = b"synthetic profile roundtrip"
 

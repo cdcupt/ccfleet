@@ -73,6 +73,7 @@ def emit_fixture(command, fault):
 def observe_process(project, trace, fault, children):
     """Track the test shell without changing the client or synthesizing ACP events."""
     run = project.run_command
+    launch = project.command_process
 
     def invoke(cli, root, command, cancelled):
         if command == CANCEL:
@@ -98,27 +99,24 @@ def observe_process(project, trace, fault, children):
             argv = [sys.executable, "-IB", __file__, "emit", fault, argv[5]]
         if track:
             (trace / "spawning").touch()
+        proc = None
         try:
             if track and fault == "spawn-error":
                 raise OSError("synthetic launch failure")
-            proc = subprocess.Popen(argv, **kwargs)
-        except OSError:
-            if track:
-                (trace / "spawn-error").touch()
-            raise
-        children.append(proc)
-        try:
-            with proc:
+            with launch(argv, **kwargs) as proc:
+                children.append(proc)
                 if track:
                     (trace / "created").touch()
                 yield proc
+        except (OSError, project.Problem):
+            if track and proc is None:
+                (trace / "spawn-error").touch()
+            raise
         finally:
-            if track and proc.poll() is not None:
+            if track and proc is not None and proc.poll() is not None:
                 (trace / "exited").touch()
 
-    project.subprocess = SimpleNamespace(
-        Popen=spawn, PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL, STDOUT=subprocess.STDOUT
-    )
+    project.command_process = spawn
 
 
 def check_events(events, approvals, folder):
@@ -605,7 +603,15 @@ if __name__ == "__main__":
     elif sys.argv[1] == "server":
         service(app)
     else:
-        wire(app)
-        with probe.workspace() as work:
-            pairing(app, work)
-            drive(app, work)
+        phase = "broker"
+        try:
+            wire(app)
+            with probe.workspace() as work:
+                phase = "pairing or proxy"
+                pairing(app, work)
+                phase = "ACP"
+                drive(app, work)
+                phase = "cleanup"
+        except Exception as exc:
+            probe.report_failure(phase, exc)
+            raise
