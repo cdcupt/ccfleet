@@ -209,6 +209,49 @@ class WindowsCommandTests(unittest.TestCase):
             self.assertEqual(result["exit"], 0)
             self.assertIn("OpenSSH", result["output"])
 
+    def test_powershell_marker_stages(self):
+        # Compare both writes inside one real shell. No paths or output in annotations.
+        with probe.workspace() as root:
+            (root / "note.txt").touch()
+            command = (
+                "$ErrorActionPreference = 'Stop'; "
+                "$timer = [Diagnostics.Stopwatch]::StartNew(); "
+                "if (![IO.File]::Exists('note.txt')) { exit 71 }; "
+                "[IO.File]::WriteAllText('direct.txt','ready'); "
+                "$direct = $timer.ElapsedMilliseconds; "
+                "if (!(Test-Path -LiteralPath 'note.txt' -PathType Leaf)) { exit 71 }; "
+                "$checked = $timer.ElapsedMilliseconds; "
+                "Set-Content -LiteralPath 'running.txt' -Value ready -Encoding Ascii; "
+                "[Console]::WriteLine(\"$direct $checked $($timer.ElapsedMilliseconds)\")"
+            )
+            start = time.monotonic()
+            result = self.project.run_command(self.cli, root, command, lambda: False)
+            elapsed = round((time.monotonic() - start) * 1000)
+            self.assertEqual(result["exit"], 0)
+            for name in ("direct.txt", "running.txt"):
+                self.assertEqual((root / name).read_bytes().strip(), b"ready")
+            direct, checked, written = map(int, result["output"].split())
+            self.assertTrue(0 <= direct <= checked <= written)
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                print(
+                    "::notice file=windows/test_cancel_probe.py::PowerShell ms "
+                    f"direct={direct} Test-Path={checked - direct} Set-Content={written - checked} "
+                    f"total={elapsed}",
+                    flush=True,
+                )
+
+    def test_powershell_marker_errors(self):
+        with probe.workspace() as root:
+            def run():
+                return self.project.run_command(self.cli, root, probe.COMMAND, lambda: False)
+
+            self.assertEqual(run()["exit"], 71)
+            self.assertFalse((root / "running.txt").exists())
+            (root / "note.txt").touch()
+            (root / "running.txt").mkdir()
+            self.assertEqual(run()["exit"], 72)
+            self.assertFalse((root / "finished.txt").exists())
+
     def test_cancel_one_tree_only(self):
         # The shell's child inherits stdout. If it survives cancellation it can
         # keep the client's pipe blocked AND modify the project after cancel.

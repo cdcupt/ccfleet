@@ -15,13 +15,14 @@ from pathlib import Path
 
 START_LIMIT = 12
 CANCEL_LIMIT = 6
-# Explicit exit codes distinguish directory and marker errors from a slow launch.
+# Time the actual PowerShell process, independently of cmdlet discovery.
+# The native suite exercises Test-Path and Set-Content separately.
 COMMAND = (
     "$ErrorActionPreference = 'Stop'; "
-    "if (!(Test-Path -LiteralPath 'note.txt' -PathType Leaf)) { exit 71 }; "
-    "try { Set-Content -LiteralPath 'running.txt' -Value ready -Encoding Ascii } "
-    "catch { exit 72 }; Start-Sleep -Seconds 30; "
-    "Set-Content -LiteralPath 'finished.txt' -Value late -Encoding Ascii"
+    "if (![IO.File]::Exists('note.txt')) { exit 71 }; "
+    "try { [IO.File]::WriteAllText('running.txt','ready') } "
+    "catch { exit 72 }; [Threading.Thread]::Sleep(30000); "
+    "[IO.File]::WriteAllText('finished.txt','late')"
 )
 
 
